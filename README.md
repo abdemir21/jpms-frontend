@@ -33,7 +33,7 @@ Open <http://127.0.0.1:8000/docs>. If the Swagger page loads, the backend is rea
 ### 2. Frontend (a second terminal)
 
 ```bash
-git clone <this repository's URL>
+git clone https://github.com/abdemir21/jpms-frontend.git
 cd jpms-frontend
 cp .env.example .env               # VITE_API_URL=http://127.0.0.1:8000/api/v1
 npm install
