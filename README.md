@@ -7,17 +7,73 @@ Every screen calls the real Week 1 API under `/api/v1` and follows its contract:
 
 ## Quickstart
 
-1. Start the backend as described in its README:
-   `alembic upgrade head && python -m scripts.seed_demo && uvicorn app.main:app --reload`
-2. Then start this app:
+Everyone runs the app on their own computer. `127.0.0.1` always means "this computer", so a link only works on the machine that is running the servers.
+
+### Requirements
+
+- **Python 3.11 or newer** for the backend. Check with `python3 --version`: some Macs still have an older `python3` first on the PATH. Install from <https://www.python.org/downloads/> if needed.
+- **Node.js LTS** for this frontend. Check with `node --version`. Install from <https://nodejs.org> if needed.
+
+### 1. Backend (one terminal)
 
 ```bash
-cp .env.example .env        # VITE_API_URL=http://127.0.0.1:8000/api/v1
-npm install
-npm run dev                 # http://127.0.0.1:5173  (already whitelisted in backend CORS)
+git clone https://github.com/xeniya-kharissova/journal_publishing_system.git
+cd journal_publishing_system
+python3 -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
+cp .env.example .env               # Windows: copy .env.example .env
+alembic upgrade head
+python -m scripts.seed_demo
+uvicorn app.main:app --reload      # leave this running
 ```
 
-On the login page, open **Demo accounts** to fill in any seeded user. Every seeded user has the password `DemoPassword123!`.
+Open <http://127.0.0.1:8000/docs>. If the Swagger page loads, the backend is ready.
+
+### 2. Frontend (a second terminal)
+
+```bash
+git clone <this repository's URL>
+cd jpms-frontend
+cp .env.example .env               # VITE_API_URL=http://127.0.0.1:8000/api/v1
+npm install
+npm run dev                        # leave this running
+```
+
+Open <http://127.0.0.1:5173>. That port is already allowed in the backend CORS settings.
+
+### Next time
+
+Only the start commands are needed: `source .venv/bin/activate && uvicorn app.main:app --reload` in the backend folder, and `npm run dev` in the frontend folder. Stop a server with **Ctrl+C**.
+
+### Demo accounts
+
+Every seeded user has the password `DemoPassword123!`. The login page also has a **Demo accounts** list that fills in the form.
+
+| Role | Email |
+| --- | --- |
+| System Admin | `admin@journal-platform.org` |
+| Chief Editor | `chief.cs@journal-platform.org`, `chief.bio@journal-platform.org` |
+| Handling Editor | `editor.cs@journal-platform.org`, `editor.bio@journal-platform.org` |
+| Reviewer | `reviewer1@uni-alpha.edu`, `reviewer2@uni-beta.edu`, `reviewer3@uni-gamma.edu` |
+| Author | `author1@uni-delta.edu`, `author2@uni-epsilon.edu` |
+
+### Common problems
+
+| Message | Fix |
+| --- | --- |
+| `command not found: alembic` / `uvicorn` | The virtual environment is not active. Run `source .venv/bin/activate` again. |
+| `requires a different Python` during `pip install` | `python3` is older than 3.11. Create the venv with a newer one, for example `python3.12 -m venv .venv`. |
+| SSL / certificate error during `pip install` (macOS) | Open **Applications → Python 3.x** and double-click **Install Certificates.command**. |
+| Login fails with a network error | The backend is not running, or `.env` is missing in the frontend folder. |
+
+## Pages
+
+| URL | Page |
+| --- | --- |
+| `/` | Public home page (shown first to everyone) |
+| `/login`, `/register` | Sign in and create an account |
+| `/dashboard` | Role-aware dashboard: the author view, or the editor view for editors and admins |
 
 ## Structure
 

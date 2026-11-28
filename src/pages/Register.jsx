@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { authApi } from "../api/endpoints";
-import { ErrorAlert, Field } from "../components/ui";
+import { ErrorAlert } from "../components/ui";
+import { AuthShell, IconInput } from "./Login";
 
 export default function Register() {
   const { login } = useAuth();
@@ -19,7 +20,7 @@ export default function Register() {
     try {
       await authApi.register({ ...form, affiliation: form.affiliation || null });
       await login(form.email, form.password);
-      navigate("/", { replace: true });
+      navigate("/dashboard", { replace: true });
     } catch (err) {
       setError(err);
     } finally {
@@ -28,36 +29,29 @@ export default function Register() {
   };
 
   return (
-    <div className="auth-page">
-      <div className="auth-hero">
-        <div className="brand-mark large">J</div>
-        <h1>Create your account</h1>
-        <p>Any registered user can submit manuscripts. Editors and reviewers are assigned per journal by a Chief Editor.</p>
+    <AuthShell
+      title="Join the"
+      accent="Journal Platform"
+      text="Any registered user can submit manuscripts. Editors and reviewers are assigned per journal by a Chief Editor."
+    >
+      <div className="auth-card-head">
+        <h2>Create Your Account</h2>
+        <p className="muted">It only takes a minute</p>
       </div>
-      <div className="auth-card">
-        <h2>Register</h2>
-        <ErrorAlert error={error} />
-        <form onSubmit={submit} className="stack">
-          <Field label="Full name">
-            <input required value={form.full_name} onChange={set("full_name")} placeholder="Dr. Jane Doe" />
-          </Field>
-          <Field label="Email">
-            <input type="email" required value={form.email} onChange={set("email")} />
-          </Field>
-          <Field label="Password" hint="At least 8 characters">
-            <input type="password" required minLength={8} value={form.password} onChange={set("password")} />
-          </Field>
-          <Field label="Affiliation (optional)">
-            <input value={form.affiliation} onChange={set("affiliation")} placeholder="University / Institution" />
-          </Field>
-          <button className="btn btn-primary btn-block" disabled={busy}>
-            {busy ? "Creating account…" : "Create account"}
-          </button>
-        </form>
-        <p className="muted center">
-          Already registered? <Link to="/login">Sign in</Link>
-        </p>
-      </div>
-    </div>
+      <ErrorAlert error={error} />
+      <form onSubmit={submit} className="stack">
+        <IconInput icon="user" required value={form.full_name} onChange={set("full_name")} placeholder="Full name (e.g. Dr. Jane Doe)" aria-label="Full name" />
+        <IconInput icon="mail" type="email" required value={form.email} onChange={set("email")} placeholder="Email" aria-label="Email" autoComplete="email" />
+        <IconInput icon="lock" type="password" required minLength={8} value={form.password} onChange={set("password")} placeholder="Password (min. 8 characters)" aria-label="Password" autoComplete="new-password" />
+        <IconInput icon="book" value={form.affiliation} onChange={set("affiliation")} placeholder="Affiliation (optional)" aria-label="Affiliation" />
+        <button className="btn btn-primary btn-block btn-lg" disabled={busy}>
+          {busy ? "Creating account…" : "Create Account"}
+        </button>
+      </form>
+      <div className="or-divider"><span>or</span></div>
+      <Link to="/login" className="btn btn-outline btn-block btn-lg">
+        Login to Existing Account
+      </Link>
+    </AuthShell>
   );
 }

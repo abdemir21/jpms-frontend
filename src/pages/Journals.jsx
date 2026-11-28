@@ -1,12 +1,19 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { journalsApi } from "../api/endpoints";
 import { ANONYMITY_LABELS, Empty, ErrorAlert, Loading, Pagination, useAsync } from "../components/ui";
 
 export default function Journals() {
   const [page, setPage] = useState(1);
-  const [search, setSearch] = useState("");
-  const [query, setQuery] = useState("");
+  const [params] = useSearchParams();
+  const urlQuery = params.get("search") || "";
+  const [search, setSearch] = useState(urlQuery);
+  const [query, setQuery] = useState(urlQuery);
+  useEffect(() => {
+    setSearch(urlQuery);
+    setQuery(urlQuery);
+    setPage(1);
+  }, [urlQuery]);
   const { data, loading, error } = useAsync(() => journalsApi.list({ page, page_size: 12, search: query }), [page, query]);
 
   return (

@@ -7,20 +7,30 @@ export const API_URL = (import.meta.env.VITE_API_URL || "http://127.0.0.1:8000/a
 const ACCESS_KEY = "jpms.access_token";
 const REFRESH_KEY = "jpms.refresh_token";
 
+// "Remember me" keeps tokens in localStorage; otherwise sessionStorage (cleared
+// when the browser closes). Refreshes stay in whichever store was chosen.
+const stores = () => [localStorage, sessionStorage];
+const read = (key) => localStorage.getItem(key) ?? sessionStorage.getItem(key);
+
 export const tokenStore = {
   get access() {
-    return localStorage.getItem(ACCESS_KEY);
+    return read(ACCESS_KEY);
   },
   get refresh() {
-    return localStorage.getItem(REFRESH_KEY);
+    return read(REFRESH_KEY);
   },
-  set({ access_token, refresh_token }) {
-    localStorage.setItem(ACCESS_KEY, access_token);
-    localStorage.setItem(REFRESH_KEY, refresh_token);
+  set({ access_token, refresh_token }, remember) {
+    const persist = remember ?? localStorage.getItem(REFRESH_KEY) !== null;
+    this.clear();
+    const store = persist ? localStorage : sessionStorage;
+    store.setItem(ACCESS_KEY, access_token);
+    store.setItem(REFRESH_KEY, refresh_token);
   },
   clear() {
-    localStorage.removeItem(ACCESS_KEY);
-    localStorage.removeItem(REFRESH_KEY);
+    stores().forEach((s) => {
+      s.removeItem(ACCESS_KEY);
+      s.removeItem(REFRESH_KEY);
+    });
   },
 };
 

@@ -74,9 +74,9 @@ export function AuthProvider({ children }) {
     loadSession();
   }, [loadSession, logout]);
 
-  const login = async (email, password) => {
+  const login = async (email, password, remember = true) => {
     const tokens = await authApi.login({ email, password });
-    tokenStore.set(tokens);
+    tokenStore.set(tokens, remember);
     setLoading(true);
     await loadSession();
   };

@@ -4,6 +4,7 @@ import Layout from "./components/Layout";
 import { Loading } from "./components/ui";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
+import Home from "./pages/Home";
 import Dashboard from "./pages/Dashboard";
 import Journals from "./pages/Journals";
 import JournalDetail from "./pages/JournalDetail";
@@ -28,7 +29,7 @@ function RequireAuth({ children }) {
 
 function RequireAdmin({ children }) {
   const { isAdmin } = useAuth();
-  return isAdmin ? children : <Navigate to="/" replace />;
+  return isAdmin ? children : <Navigate to="/dashboard" replace />;
 }
 
 export default function App() {
@@ -36,6 +37,8 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
+      {/* The public home page is the first page for everyone, logged in or not. */}
+      <Route path="/" element={<Home />} />
       <Route
         element={
           <RequireAuth>
@@ -43,7 +46,7 @@ export default function App() {
           </RequireAuth>
         }
       >
-        <Route index element={<Dashboard />} />
+        <Route path="dashboard" element={<Dashboard />} />
         <Route path="journals" element={<Journals />} />
         <Route path="journals/:journalId" element={<JournalDetail />} />
         <Route path="manuscripts" element={<MyManuscripts />} />
@@ -57,7 +60,7 @@ export default function App() {
         <Route path="profile" element={<Profile />} />
         <Route path="admin/users" element={<RequireAdmin><AdminUsers /></RequireAdmin>} />
         <Route path="admin/journals" element={<RequireAdmin><AdminJournals /></RequireAdmin>} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Route>
     </Routes>
   );

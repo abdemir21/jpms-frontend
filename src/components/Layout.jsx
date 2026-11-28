@@ -1,96 +1,163 @@
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
+import { reviewsApi } from "../api/endpoints";
 import { ROLE_LABELS } from "./ui";
+import Icon, { Wave } from "./icons";
+
+export function initials(name = "") {
+  const clean = name.replace(/^(Dr\.|Prof\.)\s*/i, "").trim();
+  const parts = clean.split(/\s+/);
+  return ((parts[0]?.[0] || "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
+}
+
+export function useRoleLabel() {
+  const { isAdmin, editorJournals, roleIn } = useAuth();
+  if (isAdmin) return "Admin";
+  if (editorJournals.length) return ROLE_LABELS[roleIn(editorJournals[0].id)] || "Editor";
+  return "Author";
+}
+
+function NavItem({ to, icon, children, tag, end }) {
+  return (
+    <NavLink to={to} end={end} className={({ isActive }) => (isActive ? "nav-link active" : "nav-link")}>
+      <Icon name={icon} />
+      <span className="nav-ellipsis">{children}</span>
+      {tag && <span className="nav-tag">{tag}</span>}
+    </NavLink>
+  );
+}
 
 export default function Layout() {
   const { user, logout, isAdmin, editorJournals, chiefJournals, roleIn } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const roleLabel = useRoleLabel();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [sideOpen, setSideOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [pending, setPending] = useState(0);
+  const menuRef = useRef(null);
 
-  const link = (to, label) => (
-    <NavLink to={to} end={to === "/"} className={({ isActive }) => (isActive ? "nav-link active" : "nav-link")}>
-      {label}
-    </NavLink>
-  );
+  useEffect(() => {
+    setSideOpen(false);
+    setMenuOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    reviewsApi
+      .myInvitations({ status: "pending", page_size: 1 })
+      .then((r) => setPending(r.total))
+      .catch(() => setPending(0));
+  }, [location.pathname]);
+
+  useEffect(() => {
+    const close = (e) => menuRef.current && !menuRef.current.contains(e.target) && setMenuOpen(false);
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, []);
+
+  const signOut = () => {
+    logout();
+    navigate("/login");
+  };
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${sideOpen ? "side-open" : ""}`}>
       <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-mark">J</div>
-          <div>
-            <div className="brand-title">JPMS</div>
-            <div className="brand-sub">Journal Publishing</div>
-          </div>
-        </div>
+        <Link to="/" className="brand">
+          <span className="brand-icon"><Icon name="book" size={26} strokeWidth={1.6} /></span>
+          <span className="brand-title">Journal Publishing System</span>
+        </Link>
 
-        <nav>
-          <div className="nav-section">General</div>
-          {link("/", "Dashboard")}
-          {link("/journals", "Journals")}
-
-          <div className="nav-section">Author</div>
-          {link("/manuscripts", "My submissions")}
-          {link("/manuscripts/new", "New submission")}
-
-          <div className="nav-section">Reviewer</div>
-          {link("/reviews", "Review invitations")}
+        <nav className="side-nav">
+          <NavItem to="/dashboard" icon="home">Dashboard</NavItem>
+          <NavItem to="/manuscripts" icon="file" end>My Submissions</NavItem>
+          <NavItem to="/journals" icon="layers">Journals</NavItem>
+          <NavItem to="/reviews" icon="users" tag={pending > 0 ? pending : null}>Reviews</NavItem>
 
           {editorJournals.length > 0 && (
             <>
-              <div className="nav-section">Editorial</div>
+              <div className="nav-section">Submissions</div>
               {editorJournals.map((j) => (
-                <NavLink key={j.id} to={`/editorial/${j.id}`} className={({ isActive }) => (isActive ? "nav-link active" : "nav-link")}>
-                  <span className="nav-ellipsis">{j.title}</span>
-                  <span className="nav-tag">{roleIn(j.id) === "chief_editor" ? "Chief" : "Editor"}</span>
-                </NavLink>
+                <NavItem key={j.id} to={`/editorial/${j.id}`} icon="inbox" tag={roleIn(j.id) === "chief_editor" ? "Chief" : null}>
+                  {j.title}
+                </NavItem>
               ))}
             </>
           )}
 
           {chiefJournals.length > 0 && (
             <>
-              <div className="nav-section">Journal settings</div>
+              <div className="nav-section">Settings</div>
               {chiefJournals.map((j) => (
-                <NavLink key={j.id} to={`/journal-admin/${j.id}`} className={({ isActive }) => (isActive ? "nav-link active" : "nav-link")}>
-                  <span className="nav-ellipsis">{j.title}</span>
-                </NavLink>
+                <NavItem key={j.id} to={`/journal-admin/${j.id}`} icon="settings">{j.title}</NavItem>
               ))}
             </>
           )}
 
           {isAdmin && (
             <>
-              <div className="nav-section">System admin</div>
-              {link("/admin/users", "Users")}
-              {link("/admin/journals", "Manage journals")}
+              <div className="nav-section">Administration</div>
+              <NavItem to="/admin/users" icon="users">Users</NavItem>
+              <NavItem to="/admin/journals" icon="book">Manage Journals</NavItem>
             </>
           )}
-        </nav>
 
-        <div className="sidebar-footer">
-          <NavLink to="/profile" className="user-chip">
-            <div className="avatar">{user.full_name.replace(/^(Dr\.|Prof\.)\s*/, "").charAt(0)}</div>
-            <div className="user-chip-text">
-              <div className="user-name">{user.full_name}</div>
-              <div className="user-role">
-                {isAdmin ? "System Admin" : editorJournals.length ? ROLE_LABELS[roleIn(editorJournals[0].id)] : "Author / Reviewer"}
-              </div>
-            </div>
-          </NavLink>
-          <button
-            className="btn btn-ghost btn-block"
-            onClick={() => {
-              logout();
-              navigate("/login");
+          <div className="nav-divider" />
+          <NavItem to="/profile" icon="user">Profile</NavItem>
+          <button className="nav-link" onClick={signOut}>
+            <Icon name="logout" />
+            <span>Logout</span>
+          </button>
+        </nav>
+        <Wave className="sidebar-wave" />
+      </aside>
+      <div className="side-scrim" onClick={() => setSideOpen(false)} />
+
+      <div className="main">
+        <header className="topbar">
+          <button className="icon-btn menu-btn" onClick={() => setSideOpen(true)} aria-label="Open menu">
+            <Icon name="menu" size={20} />
+          </button>
+          <form
+            className="top-search"
+            onSubmit={(e) => {
+              e.preventDefault();
+              navigate(`/journals${search.trim() ? `?search=${encodeURIComponent(search.trim())}` : ""}`);
             }}
           >
-            Sign out
-          </button>
-        </div>
-      </aside>
-      <main className="main">
-        <Outlet />
-      </main>
+            <Icon name="search" size={16} />
+            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search journals…" aria-label="Search journals" />
+          </form>
+          <div className="topbar-right">
+            <Link to="/reviews" className="icon-btn bell" aria-label={`${pending} pending review invitations`} title="Review invitations">
+              <Icon name="bell" size={20} />
+              {pending > 0 && <span className="bell-dot" />}
+            </Link>
+            <div className="user-menu" ref={menuRef}>
+              <button className="user-trigger" onClick={() => setMenuOpen((o) => !o)} aria-expanded={menuOpen}>
+                <span className="avatar">{initials(user.full_name)}</span>
+                <span className="user-trigger-role">{roleLabel}</span>
+                <Icon name="chevronDown" size={16} />
+              </button>
+              {menuOpen && (
+                <div className="dropdown">
+                  <div className="dropdown-head">
+                    <div className="user-name">{user.full_name}</div>
+                    <div className="muted small">{user.email}</div>
+                  </div>
+                  <Link to="/profile" className="dropdown-item"><Icon name="user" size={16} /> Profile</Link>
+                  <button className="dropdown-item" onClick={signOut}><Icon name="logout" size={16} /> Logout</button>
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+        <main className="content">
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 }
