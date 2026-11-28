@@ -1,0 +1,257 @@
+import { useCallback, useEffect, useState } from "react";
+
+/* ---------- formatting & labels ---------- */
+
+export const STATUS_LABELS = {
+  draft: "Draft",
+  submitted: "Submitted",
+  desk_review: "Desk review",
+  under_review: "Under review",
+  revision_requested: "Revision requested",
+  accepted: "Accepted",
+  production: "Production",
+  published: "Published",
+  rejected: "Rejected",
+  withdrawn: "Withdrawn",
+  // invitations
+  pending: "Pending",
+  declined: "Declined",
+  completed: "Completed",
+  expired: "Expired",
+};
+
+export const RECOMMENDATION_LABELS = {
+  accept: "Accept",
+  minor_revision: "Minor revision",
+  major_revision: "Major revision",
+  reject: "Reject",
+};
+
+export const ROLE_LABELS = {
+  chief_editor: "Chief Editor",
+  handling_editor: "Handling Editor",
+  reviewer: "Reviewer",
+  author: "Author",
+};
+
+export const ANONYMITY_LABELS = {
+  double_anonymous: "Double-anonymous",
+  single_anonymous: "Single-anonymous",
+  open: "Open review",
+};
+
+export const humanize = (v) => STATUS_LABELS[v] || RECOMMENDATION_LABELS[v] || ROLE_LABELS[v] || ANONYMITY_LABELS[v] || v;
+
+// Backend returns ISO timestamps; naive ones are UTC.
+export function formatDate(value, withTime = true) {
+  if (!value) return "—";
+  const iso = /[zZ]|[+-]\d\d:\d\d$/.test(value) ? value : `${value}Z`;
+  const d = new Date(iso);
+  return withTime ? d.toLocaleString() : d.toLocaleDateString();
+}
+
+export const formatBytes = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`);
+
+/* ---------- data hook ---------- */
+
+export function useAsync(fn, deps = []) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+  const [loading, setLoading] = useState(true);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const run = useCallback(fn, deps);
+  const reload = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setData(await run());
+    } catch (e) {
+      setError(e);
+    } finally {
+      setLoading(false);
+    }
+  }, [run]);
+  useEffect(() => {
+    reload();
+  }, [reload]);
+  return { data, error, loading, reload, setData };
+}
+
+/* ---------- components ---------- */
+
+export function StatusBadge({ status }) {
+  return <span className={`badge badge-${status}`}>{humanize(status)}</span>;
+}
+
+export function ErrorAlert({ error, onClose }) {
+  if (!error) return null;
+  let extra = null;
+  if (error.code === "validation_error" && Array.isArray(error.details)) {
+    extra = (
+      <ul>
+        {error.details.map((d, i) => (
+          <li key={i}>
+            <code>{(d.loc || []).filter((x) => x !== "body").join(".")}</code>: {d.msg}
+          </li>
+        ))}
+      </ul>
+    );
+  } else if (error.details?.violations) {
+    extra = (
+      <ul>
+        {error.details.violations.map((v, i) => (
+          <li key={i}>
+            Gate <code>{v.gate}</code>: required {v.required}, actual {v.actual} (round {v.review_round})
+          </li>
+        ))}
+      </ul>
+    );
+  }
+  return (
+    <div className="alert alert-error" role="alert">
+      <div className="alert-row">
+        <div>
+          <strong>{error.message}</strong>
+          {error.code && <span className="muted small"> ({error.code})</span>}
+        </div>
+        {onClose && (
+          <button className="btn-icon" onClick={onClose} aria-label="Dismiss">
+            ×
+          </button>
+        )}
+      </div>
+      {extra}
+    </div>
+  );
+}
+
+export function SuccessAlert({ message, onClose }) {
+  if (!message) return null;
+  return (
+    <div className="alert alert-success">
+      <div className="alert-row">
+        <span>{message}</span>
+        {onClose && (
+          <button className="btn-icon" onClick={onClose} aria-label="Dismiss">
+            ×
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function Loading({ label = "Loading…" }) {
+  return (
+    <div className="loading">
+      <span className="spinner" /> {label}
+    </div>
+  );
+}
+
+export function Empty({ children }) {
+  return <div className="empty">{children}</div>;
+}
+
+export function Card({ title, actions, children, className = "" }) {
+  return (
+    <section className={`card ${className}`}>
+      {(title || actions) && (
+        <header className="card-header">
+          {title && <h3>{title}</h3>}
+          {actions && <div className="card-actions">{actions}</div>}
+        </header>
+      )}
+      <div className="card-body">{children}</div>
+    </section>
+  );
+}
+
+export function Field({ label, hint, children }) {
+  return (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      {children}
+      {hint && <span className="field-hint">{hint}</span>}
+    </label>
+  );
+}
+
+export function Pagination({ page, pageSize, total, onChange }) {
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  if (total <= pageSize) return null;
+  return (
+    <div className="pagination">
+      <button className="btn btn-ghost" disabled={page <= 1} onClick={() => onChange(page - 1)}>
+        ← Prev
+      </button>
+      <span className="muted">
+        Page {page} of {pages} · {total} total
+      </span>
+      <button className="btn btn-ghost" disabled={page >= pages} onClick={() => onChange(page + 1)}>
+        Next →
+      </button>
+    </div>
+  );
+}
+
+export function Modal({ title, onClose, children }) {
+  return (
+    <div className="modal-backdrop" onMouseDown={onClose}>
+      <div className="modal" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
+        <header className="modal-header">
+          <h3>{title}</h3>
+          <button className="btn-icon" onClick={onClose} aria-label="Close">
+            ×
+          </button>
+        </header>
+        <div className="modal-body">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+export function KeywordInput({ value, onChange, placeholder = "Type and press Enter" }) {
+  const [draft, setDraft] = useState("");
+  const add = () => {
+    const v = draft.trim();
+    if (v && !value.some((x) => x.toLowerCase() === v.toLowerCase())) onChange([...value, v]);
+    setDraft("");
+  };
+  return (
+    <div className="keyword-input">
+      {value.map((k) => (
+        <span key={k} className="chip">
+          {k}
+          <button type="button" onClick={() => onChange(value.filter((x) => x !== k))} aria-label={`Remove ${k}`}>
+            ×
+          </button>
+        </span>
+      ))}
+      <input
+        value={draft}
+        placeholder={placeholder}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === ",") {
+            e.preventDefault();
+            add();
+          }
+        }}
+        onBlur={add}
+      />
+    </div>
+  );
+}
+
+export function ScoreInput({ value, onChange }) {
+  return (
+    <div className="score-input">
+      {[1, 2, 3, 4, 5].map((n) => (
+        <button type="button" key={n} className={n === value ? "active" : ""} onClick={() => onChange(n)}>
+          {n}
+        </button>
+      ))}
+    </div>
+  );
+}

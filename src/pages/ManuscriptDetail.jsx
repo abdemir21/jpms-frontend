@@ -1,0 +1,302 @@
+import { useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { useAuth } from "../auth/AuthContext";
+import { decisionsApi, journalsApi, manuscriptsApi, reviewsApi } from "../api/endpoints";
+import ManuscriptActions from "../components/ManuscriptActions";
+import {
+  ANONYMITY_LABELS,
+  Card,
+  Empty,
+  ErrorAlert,
+  Loading,
+  RECOMMENDATION_LABELS,
+  StatusBadge,
+  formatBytes,
+  formatDate,
+  humanize,
+  useAsync,
+} from "../components/ui";
+
+const PIPELINE = ["draft", "submitted", "desk_review", "under_review", "revision_requested", "accepted", "production", "published"];
+
+const optional = (p) => p.catch((e) => (e.status === 403 || e.status === 404 ? null : Promise.reject(e)));
+
+export default function ManuscriptDetail() {
+  const { manuscriptId } = useParams();
+  const { user, isChiefOf } = useAuth();
+  const [tab, setTab] = useState("overview");
+  const [downloadError, setDownloadError] = useState(null);
+
+  const { data, loading, error, reload } = useAsync(async () => {
+    const m = await manuscriptsApi.get(manuscriptId);
+    const isChief = isChiefOf(m.journal_id);
+    const isEditor = isChief || m.assigned_editor_id === user.id;
+    const isOwner = m.submitter_id === user.id;
+    const [journal, versions, history, reviews, decisions, invitations] = await Promise.all([
+      journalsApi.get(m.journal_id),
+      manuscriptsApi.versions(m.id),
+      optional(manuscriptsApi.statusHistory(m.id)),
+      optional(reviewsApi.reviewsFor(m.id)),
+      isOwner || isEditor ? optional(decisionsApi.list(m.id)) : Promise.resolve(null),
+      isEditor ? optional(reviewsApi.invitationsFor(m.id)) : Promise.resolve(null),
+    ]);
+    return { m, journal, versions, history, reviews, decisions, invitations, viewer: { isChief, isEditor, isOwner, isReviewer: !isOwner && !isEditor } };
+  }, [manuscriptId, user.id]);
+
+  if (loading && !data) return <Loading />;
+  if (error) return <ErrorAlert error={error} />;
+
+  const { m, journal, versions, history, reviews, decisions, invitations, viewer } = data;
+  const masked = viewer.isReviewer && m.submitter_id === null;
+  const terminal = ["rejected", "withdrawn"].includes(m.status);
+  const stepIdx = PIPELINE.indexOf(m.status);
+
+  const tabs = [
+    ["overview", "Overview"],
+    ["files", `Files (${versions.length})`],
+    reviews && ["reviews", `Reviews (${reviews.length})`],
+    invitations && ["invitations", `Invitations (${invitations.length})`],
+    decisions && ["decisions", `Decisions (${decisions.length})`],
+    history && ["history", "History"],
+  ].filter(Boolean);
+
+  const download = async (v) => {
+    setDownloadError(null);
+    try {
+      await manuscriptsApi.download(m.id, v.version_number, v.original_filename);
+    } catch (e) {
+      setDownloadError(e);
+    }
+  };
+
+  return (
+    <div className="page">
+      <header className="page-header">
+        <div>
+          <div className="breadcrumbs">
+            {viewer.isOwner ? <Link to="/manuscripts">My submissions</Link> : viewer.isEditor ? <Link to={`/editorial/${m.journal_id}`}>Editorial queue</Link> : <Link to="/reviews">Review invitations</Link>}
+            {" / "}#{m.id}
+          </div>
+          <h1 className="serif">{m.title}</h1>
+          <div className="row wrap">
+            <StatusBadge status={m.status} />
+            <span className="muted"><Link to={`/journals/${journal.id}`}>{journal.title}</Link></span>
+            <span className="pill">{ANONYMITY_LABELS[journal.workflow_config.anonymity_mode]}</span>
+            {m.current_version_number > 0 && <span className="muted">v{m.current_version_number}</span>}
+            {m.current_review_round > 0 && <span className="muted">Round {m.current_review_round}</span>}
+          </div>
+        </div>
+      </header>
+
+      {!terminal && (
+        <ol className="pipeline">
+          {PIPELINE.filter((s) => s !== "desk_review" || journal.workflow_config.require_desk_review || m.status === "desk_review").map((s) => {
+            const idx = PIPELINE.indexOf(s);
+            return (
+              <li key={s} className={idx < stepIdx ? "done" : idx === stepIdx ? "current" : ""}>
+                <span className="dot" />
+                {humanize(s)}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+
+      {masked && (
+        <div className="alert alert-info">
+          Double-anonymous review: author identities are hidden from you by the server. Do not attempt to identify the authors.
+        </div>
+      )}
+
+      <ManuscriptActions manuscript={m} journal={journal} viewer={viewer} invitations={invitations} reviews={reviews} onChange={reload} />
+
+      <nav className="tabs">
+        {tabs.map(([k, label]) => (
+          <button key={k} className={tab === k ? "active" : ""} onClick={() => setTab(k)}>{label}</button>
+        ))}
+      </nav>
+
+      {tab === "overview" && (
+        <div className="grid-2">
+          <Card title="Abstract" className="span-2">
+            <p className="prose">{m.abstract}</p>
+            {m.keywords.length > 0 && (
+              <div className="chips">{m.keywords.map((k) => <span key={k} className="chip chip-static">{k}</span>)}</div>
+            )}
+          </Card>
+          <Card title="Authors">
+            {m.co_authors.length === 0 ? (
+              <Empty>{masked ? "Hidden (double-anonymous review)" : "No authors listed."}</Empty>
+            ) : (
+              <ol className="authors">
+                {m.co_authors.map((a) => (
+                  <li key={a.id}>
+                    <strong>{a.full_name}</strong>
+                    {a.is_corresponding && <span className="pill small">Corresponding</span>}
+                    <div className="muted small">{[a.affiliation, a.email, a.orcid && `ORCID ${a.orcid}`].filter(Boolean).join(" · ")}</div>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </Card>
+          <Card title="Details">
+            <dl className="dl">
+              <dt>Subject area</dt><dd>{m.subject_area || "—"}</dd>
+              <dt>Created</dt><dd>{formatDate(m.created_at)}</dd>
+              <dt>Submitted</dt><dd>{formatDate(m.submitted_at)}</dd>
+              <dt>In current stage since</dt><dd>{formatDate(m.stage_entered_at)}</dd>
+              <dt>Decided</dt><dd>{formatDate(m.decided_at)}</dd>
+              {viewer.isEditor && (<><dt>Assigned editor ID</dt><dd>{m.assigned_editor_id ?? "Unassigned"}</dd></>)}
+              {m.doi && (<><dt>DOI</dt><dd>{m.doi}</dd></>)}
+            </dl>
+          </Card>
+        </div>
+      )}
+
+      {tab === "files" && (
+        <Card title="Version history">
+          <ErrorAlert error={downloadError} onClose={() => setDownloadError(null)} />
+          {versions.length === 0 ? (
+            <Empty>No PDF uploaded yet.</Empty>
+          ) : (
+            <div className="stack">
+              {[...versions].reverse().map((v) => (
+                <div key={v.id} className="version">
+                  <div className="version-head">
+                    <span className="version-tag">v{v.version_number}</span>
+                    <div className="grow">
+                      <div>{v.original_filename}</div>
+                      <div className="muted small">{formatBytes(v.file_size_bytes)} · {v.extracted_text_length.toLocaleString()} chars extracted · {formatDate(v.created_at)}</div>
+                    </div>
+                    <button className="btn" onClick={() => download(v)}>Download</button>
+                  </div>
+                  {v.response_to_reviewers && (
+                    <details className="version-response">
+                      <summary>Response to reviewers</summary>
+                      <p className="prose">{v.response_to_reviewers}</p>
+                    </details>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      )}
+
+      {tab === "reviews" && <ReviewsPanel reviews={reviews} viewer={viewer} />}
+
+      {tab === "invitations" && (
+        <Card title="Reviewer invitations">
+          {invitations.length === 0 ? (
+            <Empty>No reviewers invited yet.</Empty>
+          ) : (
+            <table className="table">
+              <thead><tr><th>Reviewer</th><th>Round</th><th>Status</th><th>Invited</th><th>Due</th><th>Responded</th></tr></thead>
+              <tbody>
+                {invitations.map((i) => (
+                  <tr key={i.id}>
+                    <td>{i.reviewer_name || `User #${i.reviewer_id}`}<div className="muted small">{i.reviewer_email}</div></td>
+                    <td>{i.review_round}</td>
+                    <td><StatusBadge status={i.status} />{i.decline_reason && <div className="muted small">“{i.decline_reason}”</div>}</td>
+                    <td>{formatDate(i.created_at, false)}</td>
+                    <td>{formatDate(i.due_at, false)}</td>
+                    <td>{formatDate(i.responded_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+      )}
+
+      {tab === "decisions" && (
+        <Card title="Editorial decisions">
+          {decisions.length === 0 ? (
+            <Empty>No decision has been recorded yet.</Empty>
+          ) : (
+            <div className="stack">
+              {decisions.map((d) => (
+                <article key={d.id} className={`decision decision-${d.decision}`}>
+                  <header>
+                    <strong>{RECOMMENDATION_LABELS[d.decision]}</strong>
+                    <span className="muted small">Round {d.review_round} · v{d.manuscript_version_number} · {formatDate(d.created_at)}</span>
+                  </header>
+                  <p className="prose">{d.decision_letter}</p>
+                  {d.override_reason && <div className="alert alert-warn small">Quality gate overridden by Chief Editor: {d.override_reason}</div>}
+                </article>
+              ))}
+            </div>
+          )}
+        </Card>
+      )}
+
+      {tab === "history" && (
+        <Card title="Status audit trail">
+          <ol className="timeline">
+            {history.map((h) => (
+              <li key={h.id}>
+                <div className="timeline-dot" />
+                <div>
+                  <div><StatusBadge status={h.from_status} /> → <StatusBadge status={h.to_status} /></div>
+                  <div className="muted small">{formatDate(h.created_at)}{h.changed_by_id ? ` · by user #${h.changed_by_id}` : ""}</div>
+                  {h.note && <p className="prose small">{h.note}</p>}
+                </div>
+              </li>
+            ))}
+          </ol>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function ReviewsPanel({ reviews, viewer }) {
+  if (reviews.length === 0) {
+    return (
+      <Card>
+        <Empty>{viewer.isOwner ? "Reviews become visible after the editor records a decision for the round." : "No reviews submitted yet."}</Empty>
+      </Card>
+    );
+  }
+  const rounds = [...new Set(reviews.map((r) => r.review_round))].sort((a, b) => b - a);
+  return (
+    <div className="stack">
+      {rounds.map((round) => (
+        <Card key={round} title={`Round ${round}`}>
+          <div className="stack">
+            {reviews.filter((r) => r.review_round === round).map((r) => (
+              <article key={r.id} className="review">
+                <header>
+                  <div>
+                    <strong>{r.reviewer_name || r.reviewer_label}</strong>
+                    {r.reviewer_name && <span className="muted small"> · {r.reviewer_label}</span>}
+                    {r.reviewer_affiliation && <div className="muted small">{r.reviewer_affiliation}</div>}
+                  </div>
+                  <span className={`badge badge-rec-${r.recommendation}`}>{RECOMMENDATION_LABELS[r.recommendation]}</span>
+                </header>
+                <div className="scores">
+                  {[["Originality", r.originality_score], ["Methodology", r.methodology_score], ["Clarity", r.clarity_score], ["Significance", r.significance_score]].map(([k, v]) => (
+                    <div key={k} className="score">
+                      <span className="muted small">{k}</span>
+                      <div className="score-bar"><span style={{ width: `${v * 20}%` }} /></div>
+                      <strong>{v}/5</strong>
+                    </div>
+                  ))}
+                </div>
+                <h4>Comments to author</h4>
+                <p className="prose">{r.comments_to_author}</p>
+                {r.confidential_comments_to_editor && (
+                  <div className="confidential">
+                    <h4>Confidential comments to editor</h4>
+                    <p className="prose">{r.confidential_comments_to_editor}</p>
+                  </div>
+                )}
+                <footer className="muted small">Submitted {formatDate(r.submitted_at)}</footer>
+              </article>
+            ))}
+          </div>
+        </Card>
+      ))}
+    </div>
+  );
+}

@@ -1,0 +1,66 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { reviewsApi } from "../api/endpoints";
+import { Empty, ErrorAlert, Loading, Pagination, StatusBadge, formatDate, useAsync } from "../components/ui";
+
+const TABS = [
+  ["pending", "Pending"],
+  ["accepted", "In progress"],
+  ["completed", "Completed"],
+  ["declined", "Declined"],
+  ["", "All"],
+];
+
+export default function ReviewInvitations() {
+  const [status, setStatus] = useState("pending");
+  const [page, setPage] = useState(1);
+  const { data, loading, error } = useAsync(() => reviewsApi.myInvitations({ status, page, page_size: 20 }), [status, page]);
+
+  return (
+    <div className="page">
+      <header className="page-header">
+        <div>
+          <h1>Review invitations</h1>
+          <p className="muted">Manuscripts editors have invited you to review.</p>
+        </div>
+      </header>
+      <nav className="tabs">
+        {TABS.map(([k, label]) => (
+          <button key={k} className={status === k ? "active" : ""} onClick={() => { setStatus(k); setPage(1); }}>{label}</button>
+        ))}
+      </nav>
+      <ErrorAlert error={error} />
+      {loading ? (
+        <Loading />
+      ) : data.items.length === 0 ? (
+        <Empty>No invitations here.</Empty>
+      ) : (
+        <div className="card">
+          <table className="table">
+            <thead><tr><th>Manuscript</th><th>Round</th><th>Status</th><th>Invited</th><th>Due</th><th /></tr></thead>
+            <tbody>
+              {data.items.map((inv) => {
+                const overdue = inv.status === "accepted" && new Date(inv.due_at + (inv.due_at.endsWith("Z") ? "" : "Z")) < new Date();
+                return (
+                  <tr key={inv.id}>
+                    <td><Link to={`/reviews/${inv.id}`}>{inv.manuscript_title}</Link></td>
+                    <td>{inv.review_round}</td>
+                    <td><StatusBadge status={inv.status} /></td>
+                    <td>{formatDate(inv.created_at, false)}</td>
+                    <td className={overdue ? "text-danger" : ""}>{formatDate(inv.due_at, false)}{overdue && " (overdue)"}</td>
+                    <td className="right">
+                      <Link to={`/reviews/${inv.id}`} className="btn btn-small">
+                        {inv.status === "pending" ? "Respond" : inv.status === "accepted" ? "Write review" : "Open"}
+                      </Link>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <Pagination page={page} pageSize={20} total={data.total} onChange={setPage} />
+        </div>
+      )}
+    </div>
+  );
+}
