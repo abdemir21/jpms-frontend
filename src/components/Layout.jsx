@@ -28,7 +28,7 @@ function NavItem({ to, icon, children, tag, end }) {
   );
 }
 
-export default function Layout() {
+export default function Layout({ children }) {
   const { user, logout, isAdmin, editorJournals, chiefJournals, roleIn } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -155,7 +155,7 @@ export default function Layout() {
           </div>
         </header>
         <main className="content">
-          <Outlet />
+          {children ?? <Outlet />}
         </main>
       </div>
     </div>

@@ -452,3 +452,6 @@ textarea { resize: vertical; }
   .stat-grid, .features { grid-template-columns: 1fr; }
   .public-footer { justify-content: center; text-align: center; }
 }
+
+/* Pages shown inside the public frame (e.g. a journal page for visitors) use its spacing. */
+.public-main > .page { max-width: none; margin: 0; padding: 0; }

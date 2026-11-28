@@ -1,8 +1,10 @@
-import { Link } from "react-router-dom";
+import { useEffect } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { journalsApi } from "../api/endpoints";
 import { Empty, Loading, useAsync } from "../components/ui";
 import Icon, { BookIllustration } from "../components/icons";
+import { PublicFooter, PublicHeader } from "../components/PublicShell";
 
 const FEATURES = [
   ["upload", "Submit", "Easily upload your article.", "f-purple"],
@@ -14,32 +16,18 @@ const FEATURES = [
 export default function Home() {
   const { user } = useAuth();
   const { data, loading, error } = useAsync(() => journalsApi.list({ page_size: 5 }), []);
-  // Logged-in visitors go straight to their panel; others are asked to log in first.
-  const start = user ? "/dashboard" : "/login";
+  // Logged-in visitors go straight to the submission form; others are asked to log in first.
   const submitTo = user ? "/manuscripts/new" : "/login";
+  const { hash } = useLocation();
+
+  // Links such as "/#journals" from other pages land here; scroll to that section.
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [hash, loading]);
 
   return (
     <div className="public" id="top">
-      <header className="public-nav">
-        <Link to="/" className="public-brand">
-          <Icon name="book" size={24} strokeWidth={1.6} /> Journal Publishing System
-        </Link>
-        <nav className="public-links">
-          <a href="#top" className="active">Home</a>
-          <a href="#journals">Journals</a>
-          <a href="#about">About</a>
-        </nav>
-        <div className="row">
-          {user ? (
-            <Link to="/dashboard" className="btn btn-primary">Go to Dashboard</Link>
-          ) : (
-            <>
-              <Link to="/login" className="btn btn-outline">Login</Link>
-              <Link to="/register" className="btn btn-primary">Register</Link>
-            </>
-          )}
-        </div>
-      </header>
+      <PublicHeader onHome />
 
       <main className="public-main">
         <section className="hero">
@@ -54,9 +42,9 @@ export default function Home() {
               <Link to={submitTo} className="btn btn-primary btn-lg">
                 <Icon name="fileCheck" /> Submit an Article
               </Link>
-              <a href="#journals" className="btn btn-outline btn-lg">
+              <Link to="/journals" className="btn btn-outline btn-lg">
                 <Icon name="book" /> Browse Journals
-              </a>
+              </Link>
             </div>
           </div>
           <BookIllustration className="hero-illus" />
@@ -77,7 +65,7 @@ export default function Home() {
         <section className="card" id="journals">
           <header className="card-header">
             <h3>Our Journals</h3>
-            <Link to={user ? "/journals" : start} className="view-all">View All <Icon name="arrowRight" size={14} /></Link>
+            <Link to="/journals" className="view-all">View All <Icon name="arrowRight" size={14} /></Link>
           </header>
           <div className="card-body">
             {loading ? (
@@ -104,19 +92,7 @@ export default function Home() {
         </section>
       </main>
 
-      <footer className="public-footer">
-        <span className="public-brand light">
-          <Icon name="book" size={20} strokeWidth={1.6} /> Journal Publishing System
-        </span>
-        <nav>
-          <a href="#top">Home</a>
-          <span>|</span>
-          <a href="#journals">Journals</a>
-          <span>|</span>
-          <a href="#about">About</a>
-        </nav>
-        <span>© {new Date().getFullYear()} Journal Publishing System</span>
-      </footer>
+      <PublicFooter onHome />
     </div>
   );
 }

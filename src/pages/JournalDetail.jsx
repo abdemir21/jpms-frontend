@@ -1,11 +1,12 @@
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { journalsApi } from "../api/endpoints";
 import { useAuth } from "../auth/AuthContext";
 import { ANONYMITY_LABELS, Card, ErrorAlert, Loading, useAsync } from "../components/ui";
 
 export default function JournalDetail() {
   const { journalId } = useParams();
-  const { isEditorOf, isChiefOf } = useAuth();
+  const { user, isEditorOf, isChiefOf } = useAuth();
+  const location = useLocation();
   const { data: j, loading, error } = useAsync(() => journalsApi.get(journalId), [journalId]);
 
   if (loading) return <Loading />;
@@ -16,14 +17,21 @@ export default function JournalDetail() {
     <div className="page">
       <header className="page-header">
         <div>
-          <div className="breadcrumbs"><Link to="/journals">Journals</Link> / {j.slug}</div>
+          <div className="breadcrumbs">
+            <Link to="/journals">Journals</Link> / {j.slug}
+          </div>
           <h1>{j.title}</h1>
           <p className="muted">{j.publisher_name}{j.issn && ` · ISSN ${j.issn}`}</p>
         </div>
         <div className="row">
           {isEditorOf(j.id) && <Link className="btn" to={`/editorial/${j.id}`}>Editorial queue</Link>}
           {isChiefOf(j.id) && <Link className="btn" to={`/journal-admin/${j.id}`}>Settings</Link>}
-          <Link className="btn btn-primary" to={`/manuscripts/new?journal=${j.id}`}>Submit to this journal</Link>
+          {user ? (
+            <Link className="btn btn-primary" to={`/manuscripts/new?journal=${j.id}`}>Submit to this journal</Link>
+          ) : (
+            // After logging in, the user comes back to this journal page.
+            <Link className="btn btn-primary" to="/login" state={{ from: location }}>Login to submit</Link>
+          )}
         </div>
       </header>
 

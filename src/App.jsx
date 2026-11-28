@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./auth/AuthContext";
 import Layout from "./components/Layout";
+import PublicShell from "./components/PublicShell";
 import { Loading } from "./components/ui";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
@@ -27,6 +28,13 @@ function RequireAuth({ children }) {
   return children;
 }
 
+/** Public page: inside the app layout when logged in, inside the public frame otherwise. */
+function PublicPage({ children }) {
+  const { user, loading } = useAuth();
+  if (loading) return <div className="center-screen"><Loading label="Loading session…" /></div>;
+  return user ? <Layout>{children}</Layout> : <PublicShell>{children}</PublicShell>;
+}
+
 function RequireAdmin({ children }) {
   const { isAdmin } = useAuth();
   return isAdmin ? children : <Navigate to="/dashboard" replace />;
@@ -39,6 +47,9 @@ export default function App() {
       <Route path="/register" element={<Register />} />
       {/* The public home page is the first page for everyone, logged in or not. */}
       <Route path="/" element={<Home />} />
+      {/* The journal API is public, so visitors can browse journals without logging in. */}
+      <Route path="/journals" element={<PublicPage><Journals /></PublicPage>} />
+      <Route path="/journals/:journalId" element={<PublicPage><JournalDetail /></PublicPage>} />
       <Route
         element={
           <RequireAuth>
@@ -47,8 +58,6 @@ export default function App() {
         }
       >
         <Route path="dashboard" element={<Dashboard />} />
-        <Route path="journals" element={<Journals />} />
-        <Route path="journals/:journalId" element={<JournalDetail />} />
         <Route path="manuscripts" element={<MyManuscripts />} />
         <Route path="manuscripts/new" element={<ManuscriptForm />} />
         <Route path="manuscripts/:manuscriptId" element={<ManuscriptDetail />} />
