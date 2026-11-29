@@ -41,7 +41,7 @@ export default function AdminJournals() {
       <ErrorAlert error={error} />
       {loading ? (
         <Loading />
-      ) : (
+      ) : !data ? null /* the request failed: only the error message above is shown */ : (
         <div className="card">
           <table className="table">
             <thead><tr><th>ID</th><th>Title</th><th>Slug</th><th>ISSN</th><th>APC</th><th /></tr></thead>

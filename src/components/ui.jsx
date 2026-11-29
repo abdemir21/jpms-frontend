@@ -42,11 +42,16 @@ export const ANONYMITY_LABELS = {
 
 export const humanize = (v) => STATUS_LABELS[v] || RECOMMENDATION_LABELS[v] || ROLE_LABELS[v] || ANONYMITY_LABELS[v] || v;
 
-// Backend returns ISO timestamps; naive ones are UTC.
+// Backend returns ISO timestamps. SQLite gives naive ones (meaning UTC), while PostgreSQL
+// adds an offset such as "+00:00". Only append "Z" when there is no zone, otherwise the date is invalid.
+export function parseDate(value) {
+  if (!value) return null;
+  return new Date(/(?:[zZ]|[+-]\d\d:?\d\d)$/.test(value) ? value : `${value}Z`);
+}
+
 export function formatDate(value, withTime = true) {
-  if (!value) return "—";
-  const iso = /[zZ]|[+-]\d\d:\d\d$/.test(value) ? value : `${value}Z`;
-  const d = new Date(iso);
+  const d = parseDate(value);
+  if (!d) return "—";
   return withTime ? d.toLocaleString() : d.toLocaleDateString();
 }
 

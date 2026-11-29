@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { journalsApi, manuscriptsApi, reviewsApi } from "../api/endpoints";
-import { Empty, ErrorAlert, Loading, StatusBadge, formatDate, humanize, useAsync } from "../components/ui";
+import { Empty, ErrorAlert, Loading, StatusBadge, formatDate, humanize, parseDate, useAsync } from "../components/ui";
 import Icon, { BookIllustration } from "../components/icons";
 import { useRoleLabel } from "../components/Layout";
 
@@ -18,12 +18,11 @@ function countStats(items) {
 }
 
 const sortDate = (m) => m.submitted_at || m.created_at;
-const byNewest = (a, b) => new Date(sortDate(b) + "Z") - new Date(sortDate(a) + "Z");
+const byNewest = (a, b) => parseDate(sortDate(b)) - parseDate(sortDate(a));
 
 function timeAgo(value) {
   if (!value) return "";
-  const iso = /[zZ]|[+-]\d\d:\d\d$/.test(value) ? value : `${value}Z`;
-  const s = Math.max(0, (Date.now() - new Date(iso)) / 1000);
+  const s = Math.max(0, (Date.now() - parseDate(value)) / 1000);
   if (s < 60) return "just now";
   const units = [["year", 31536000], ["month", 2592000], ["day", 86400], ["hour", 3600], ["minute", 60]];
   for (const [u, sec] of units) {
@@ -205,7 +204,7 @@ function EditorDashboard() {
   const recent = [...items].sort(byNewest).slice(0, 6);
   const activity = [...items]
     .filter((m) => m.stage_entered_at)
-    .sort((a, b) => new Date(b.stage_entered_at + "Z") - new Date(a.stage_entered_at + "Z"))
+    .sort((a, b) => parseDate(b.stage_entered_at) - parseDate(a.stage_entered_at))
     .slice(0, 5);
   const queue = `/editorial/${ids[0]}`;
 

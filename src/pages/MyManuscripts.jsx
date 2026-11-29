@@ -41,7 +41,7 @@ export default function MyManuscripts() {
       <ErrorAlert error={error} />
       {loading ? (
         <Loading />
-      ) : data.items.length === 0 ? (
+      ) : !data ? null /* the request failed: only the error message above is shown */ : data.items.length === 0 ? (
         <Empty>No manuscripts match. <Link to="/manuscripts/new">Start a new submission</Link>.</Empty>
       ) : (
         <div className="card">

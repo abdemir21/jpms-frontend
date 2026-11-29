@@ -87,7 +87,8 @@ function AssignEditorModal({ manuscript, onDone, onClose }) {
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     fetchAll((p) => journalsApi.members(manuscript.journal_id, p))
-      .then((all) => setMembers(all.filter((m) => m.role === "handling_editor" || m.role === "chief_editor")))
+      // The backend rejects deactivated users (400), so they are not offered.
+      .then((all) => setMembers(all.filter((m) => m.user.is_active && (m.role === "handling_editor" || m.role === "chief_editor"))))
       .catch(setError);
   }, [manuscript.journal_id]);
   const go = async (e) => {
@@ -125,6 +126,8 @@ function AssignEditorModal({ manuscript, onDone, onClose }) {
   );
 }
 
+const BLOCKING_INVITATION = ["pending", "accepted", "completed"];
+
 function InviteReviewerModal({ manuscript, canListMembers, existing, onDone, onClose }) {
   const [reviewers, setReviewers] = useState(null);
   const [reviewerId, setReviewerId] = useState("");
@@ -134,10 +137,15 @@ function InviteReviewerModal({ manuscript, canListMembers, existing, onDone, onC
   useEffect(() => {
     if (!canListMembers) return;
     fetchAll((p) => journalsApi.members(manuscript.journal_id, { ...p, role: "reviewer" }))
-      .then(setReviewers)
+      .then((all) => setReviewers(all.filter((m) => m.user.is_active)))
       .catch(setError);
   }, [canListMembers, manuscript.journal_id]);
-  const alreadyInvited = new Set(existing.filter((i) => i.review_round === manuscript.current_review_round).map((i) => i.reviewer_id));
+  // Only open or finished invitations block a re-invite; declined or expired ones can be re-sent (backend rule).
+  const alreadyInvited = new Set(
+    existing
+      .filter((i) => i.review_round === manuscript.current_review_round && BLOCKING_INVITATION.includes(i.status))
+      .map((i) => i.reviewer_id)
+  );
   const go = async (e) => {
     e.preventDefault();
     setBusy(true);
@@ -253,6 +261,8 @@ function DecisionModal({ manuscript, isChief, minReviewers, completedReviews, on
 /* ------------------------------------------------------------------ */
 
 const TERMINAL = ["published", "rejected", "withdrawn"];
+// Mirrors the backend state machine: production can only move to published, so it cannot be withdrawn.
+const WITHDRAWABLE = ["draft", "submitted", "desk_review", "under_review", "revision_requested", "accepted"];
 
 export default function ManuscriptActions({ manuscript: m, journal, viewer, invitations, reviews, onChange }) {
   const [modal, setModal] = useState(null);
@@ -278,7 +288,7 @@ export default function ManuscriptActions({ manuscript: m, journal, viewer, invi
       buttons.push(<button key="rev" className="btn" onClick={() => setModal("upload-revision")}>Upload revised PDF</button>);
       buttons.push(<button key="resub" className="btn btn-primary" onClick={() => setModal("resubmit")}>Resubmit for review</button>);
     }
-    if (!TERMINAL.includes(m.status)) {
+    if (WITHDRAWABLE.includes(m.status)) {
       buttons.push(<button key="wd" className="btn btn-danger-ghost" onClick={() => setModal("withdraw")}>Withdraw</button>);
     }
   }

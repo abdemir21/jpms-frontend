@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { reviewsApi } from "../api/endpoints";
-import { Empty, ErrorAlert, Loading, Pagination, StatusBadge, formatDate, useAsync } from "../components/ui";
+import { Empty, ErrorAlert, Loading, Pagination, StatusBadge, formatDate, parseDate, useAsync } from "../components/ui";
 
 const TABS = [
   ["pending", "Pending"],
@@ -32,7 +32,7 @@ export default function ReviewInvitations() {
       <ErrorAlert error={error} />
       {loading ? (
         <Loading />
-      ) : data.items.length === 0 ? (
+      ) : !data ? null /* the request failed: only the error message above is shown */ : data.items.length === 0 ? (
         <Empty>No invitations here.</Empty>
       ) : (
         <div className="card">
@@ -40,7 +40,7 @@ export default function ReviewInvitations() {
             <thead><tr><th>Manuscript</th><th>Round</th><th>Status</th><th>Invited</th><th>Due</th><th /></tr></thead>
             <tbody>
               {data.items.map((inv) => {
-                const overdue = inv.status === "accepted" && new Date(inv.due_at + (inv.due_at.endsWith("Z") ? "" : "Z")) < new Date();
+                const overdue = inv.status === "accepted" && !!inv.due_at && parseDate(inv.due_at) < new Date();
                 return (
                   <tr key={inv.id}>
                     <td><Link to={`/reviews/${inv.id}`}>{inv.manuscript_title}</Link></td>

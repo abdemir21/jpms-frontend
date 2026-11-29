@@ -47,7 +47,7 @@ export default function AdminUsers() {
       <ErrorAlert error={error || loadError} onClose={() => setError(null)} />
       {loading ? (
         <Loading />
-      ) : data.items.length === 0 ? (
+      ) : !data ? null /* the request failed: only the error message above is shown */ : data.items.length === 0 ? (
         <Empty>No users found.</Empty>
       ) : (
         <div className="card">

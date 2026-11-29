@@ -2,13 +2,13 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { journalsApi } from "../api/endpoints";
-import { Empty, ErrorAlert, Loading, Pagination, STATUS_LABELS, StatusBadge, formatDate, useAsync } from "../components/ui";
+import { Empty, ErrorAlert, Loading, Pagination, STATUS_LABELS, StatusBadge, formatDate, parseDate, useAsync } from "../components/ui";
 
 const QUEUE_STATUSES = ["submitted", "desk_review", "under_review", "revision_requested", "accepted", "production", "published", "rejected", "withdrawn"];
 
 function daysSince(iso) {
-  const d = new Date(/[zZ]$/.test(iso) ? iso : `${iso}Z`);
-  return Math.floor((Date.now() - d.getTime()) / 86400000);
+  const d = parseDate(iso);
+  return d ? Math.floor((Date.now() - d.getTime()) / 86400000) : 0;
 }
 
 export default function EditorialQueue() {
