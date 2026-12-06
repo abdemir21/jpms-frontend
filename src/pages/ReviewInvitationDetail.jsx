@@ -87,6 +87,18 @@ export default function ReviewInvitationDetail() {
         </Card>
       )}
 
+      {inv.status === "cancelled" && (
+        <Card title="Invitation cancelled">
+          <p className="muted">The editor cancelled this invitation, so you no longer have access to the manuscript. No further action is needed.</p>
+        </Card>
+      )}
+
+      {inv.status === "expired" && (
+        <Card title="Invitation expired">
+          <p className="muted">This invitation expired before it was answered. No further action is needed.</p>
+        </Card>
+      )}
+
       {inv.status === "declined" && (
         <Card title="Declined">
           <p className="muted">You declined this invitation on {formatDate(inv.responded_at)}.</p>

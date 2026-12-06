@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { useAuth } from "../auth/AuthContext";
-import { adminUsersApi, journalsApi } from "../api/endpoints";
-import { ANONYMITY_LABELS, Card, Empty, ErrorAlert, Field, Loading, Pagination, ROLE_LABELS, SuccessAlert, formatDate, useAsync } from "../components/ui";
+import { journalsApi, usersApi } from "../api/endpoints";
+import { ANONYMITY_LABELS, Card, Empty, ErrorAlert, Field, Loading, Modal, Pagination, ROLE_LABELS, SuccessAlert, formatDate, useAsync } from "../components/ui";
 
 /** Chief Editor / System Admin: workflow config + per-journal role assignments. */
 export default function JournalAdmin() {
@@ -22,6 +21,7 @@ export default function JournalAdmin() {
       <div className="grid-2 align-start">
         <WorkflowConfig journalId={journal.id} />
         <Members journalId={journal.id} />
+        <EmailTemplates journalId={journal.id} />
       </div>
     </div>
   );
@@ -85,33 +85,21 @@ function WorkflowConfig({ journalId }) {
 }
 
 function Members({ journalId }) {
-  const { isAdmin } = useAuth();
   const [page, setPage] = useState(1);
   const [role, setRole] = useState("");
   const [error, setError] = useState(null);
   const { data, loading, error: loadError, reload } = useAsync(() => journalsApi.members(journalId, { page, page_size: 20, role }), [journalId, page, role]);
 
-  const [userId, setUserId] = useState("");
+  const [selected, setSelected] = useState(null);
   const [newRole, setNewRole] = useState("reviewer");
-  const [userSearch, setUserSearch] = useState("");
-  const [userResults, setUserResults] = useState([]);
-
-  const searchUsers = async () => {
-    try {
-      const res = await adminUsersApi.list({ search: userSearch, page_size: 10, is_active: true });
-      setUserResults(res.items);
-    } catch (e) {
-      setError(e);
-    }
-  };
+  const userId = selected?.id || "";
 
   const add = async (e) => {
     e.preventDefault();
     setError(null);
     try {
       await journalsApi.addMember(journalId, { user_id: Number(userId), role: newRole });
-      setUserId("");
-      setUserResults([]);
+      setSelected(null);
       reload();
     } catch (err) {
       setError(err);
@@ -132,24 +120,7 @@ function Members({ journalId }) {
     <Card title="Editorial team & reviewers">
       <ErrorAlert error={error || loadError} onClose={() => setError(null)} />
       <form onSubmit={add} className="add-member">
-        {isAdmin ? (
-          <div className="stack grow">
-            <div className="row">
-              <input placeholder="Search users by name / email…" value={userSearch} onChange={(e) => setUserSearch(e.target.value)} />
-              <button type="button" className="btn" onClick={searchUsers}>Find</button>
-            </div>
-            {userResults.length > 0 && (
-              <select value={userId} onChange={(e) => setUserId(e.target.value)} required>
-                <option value="">Select user…</option>
-                {userResults.map((u) => <option key={u.id} value={u.id}>{u.full_name} — {u.email}</option>)}
-              </select>
-            )}
-          </div>
-        ) : (
-          <Field label="User ID" hint="Users can find their ID on their Profile page.">
-            <input type="number" min={1} required value={userId} onChange={(e) => setUserId(e.target.value)} />
-          </Field>
-        )}
+        <UserPicker selected={selected} onSelect={setSelected} />
         <select value={newRole} onChange={(e) => setNewRole(e.target.value)}>
           {Object.entries(ROLE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
@@ -188,5 +159,171 @@ function Members({ journalId }) {
         )
       )}
     </Card>
+  );
+}
+
+/** Search active users by name, email or affiliation (GET /users/search, at least 2 characters). */
+function UserPicker({ selected, onSelect }) {
+  const [q, setQ] = useState("");
+  const [results, setResults] = useState(null);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    const term = q.trim();
+    if (term.length < 2) {
+      setResults(null);
+      return undefined;
+    }
+    // Small delay so we don't send a request on every keystroke.
+    const t = setTimeout(() => {
+      usersApi
+        .search({ q: term, page_size: 8 })
+        .then((r) => {
+          setResults(r.items);
+          setError(null);
+        })
+        .catch(setError);
+    }, 250);
+    return () => clearTimeout(t);
+  }, [q]);
+
+  if (selected) {
+    return (
+      <div className="picked-user grow">
+        <div>
+          <strong>{selected.full_name}</strong>
+          <div className="muted small">{[selected.email, selected.affiliation].filter(Boolean).join(" · ")}</div>
+        </div>
+        <button type="button" className="btn-icon" onClick={() => onSelect(null)} aria-label="Choose another user">×</button>
+      </div>
+    );
+  }
+  return (
+    <div className="user-picker grow">
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search users by name, email or affiliation…" aria-label="Search users" />
+      {error && <div className="field-hint text-danger">{error.message}</div>}
+      {q.trim().length > 0 && q.trim().length < 2 && <div className="field-hint">Type at least 2 characters.</div>}
+      {results && (
+        <ul className="user-results">
+          {results.length === 0 ? (
+            <li className="muted small">No active users match “{q.trim()}”.</li>
+          ) : (
+            results.map((u) => (
+              <li key={u.id}>
+                <button type="button" onClick={() => onSelect(u)}>
+                  <strong>{u.full_name}</strong>
+                  <span className="muted small">{[u.email, u.affiliation].filter(Boolean).join(" · ")}</span>
+                </button>
+              </li>
+            ))
+          )}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+const EVENT_LABELS = {
+  manuscript_submitted: "Manuscript submitted",
+  editor_assigned: "Editor assigned",
+  desk_rejected: "Desk rejected",
+  reviewer_invited: "Reviewer invited",
+  invitation_responded: "Invitation answered",
+  invitation_cancelled: "Invitation cancelled",
+  review_submitted: "Review submitted",
+  decision_issued: "Decision issued",
+  revision_submitted: "Revision submitted",
+  manuscript_withdrawn: "Manuscript withdrawn",
+  // Templates for Sprint 3–4 automation (invitations, reminders, publishing); the backend does not send these events yet.
+  editor_invited: "Editor invited",
+  editor_reminder: "Editor reminder",
+  reviewer_reminder: "Reviewer reminder",
+  author_revision_reminder: "Revision reminder to author",
+  manuscript_published: "Manuscript published",
+};
+const eventLabel = (e) => EVENT_LABELS[e] || e.replace(/_/g, " ");
+
+/** Chief Editor / System Admin: per-journal email templates sent with notifications. */
+function EmailTemplates({ journalId }) {
+  const [editing, setEditing] = useState(null);
+  const { data, loading, error, reload } = useAsync(() => journalsApi.emailTemplates(journalId), [journalId]);
+  return (
+    <Card title="Email templates" className="span-2">
+      <p className="muted small">Emails sent to authors, editors and reviewers when workflow events happen. Edit a template to customize it for this journal.</p>
+      <ErrorAlert error={error} />
+      {loading ? (
+        <Loading />
+      ) : !data ? null : data.length === 0 ? (
+        <Empty>No templates available.</Empty>
+      ) : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead><tr><th>Event</th><th>Subject</th><th>Status</th><th /></tr></thead>
+            <tbody>
+              {data.map((t) => (
+                <tr key={t.event_type}>
+                  <td className="nowrap">{eventLabel(t.event_type)}</td>
+                  <td>{t.subject_template}</td>
+                  <td className="nowrap">
+                    <span className={`pill small ${t.is_active ? "" : "role-author"}`}>{t.is_active ? "Active" : "Off"}</span>
+                    {t.customized && <span className="pill small">Customized</span>}
+                  </td>
+                  <td className="right"><button className="btn btn-small" onClick={() => setEditing(t)}>Edit</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {editing && (
+        <TemplateModal
+          journalId={journalId}
+          template={editing}
+          onClose={() => setEditing(null)}
+          onDone={() => {
+            setEditing(null);
+            reload();
+          }}
+        />
+      )}
+    </Card>
+  );
+}
+
+function TemplateModal({ journalId, template, onClose, onDone }) {
+  const [form, setForm] = useState({ subject_template: template.subject_template, body_template: template.body_template, is_active: template.is_active });
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const save = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await journalsApi.updateEmailTemplate(journalId, template.event_type, form);
+      onDone();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal title={`Email template: ${eventLabel(template.event_type)}`} onClose={onClose}>
+      <form onSubmit={save} className="stack">
+        <ErrorAlert error={error} />
+        <Field label="Subject"><input required value={form.subject_template} onChange={(e) => setForm({ ...form, subject_template: e.target.value })} /></Field>
+        <Field label="Body"><textarea required rows={8} value={form.body_template} onChange={(e) => setForm({ ...form, body_template: e.target.value })} /></Field>
+        {template.available_placeholders.length > 0 && (
+          <div className="field-hint">
+            Placeholders: {template.available_placeholders.map((p) => <code key={p}>{`{${p}}`}</code>).reduce((a, b) => [a, " ", b])}
+          </div>
+        )}
+        <label className="checkbox"><input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} /> Send this email</label>
+        <div className="row end">
+          <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
+          <button className="btn btn-primary" disabled={busy}>{busy ? "Saving…" : "Save template"}</button>
+        </div>
+      </form>
+    </Modal>
   );
 }

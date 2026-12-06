@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { decisionsApi, journalsApi, manuscriptsApi, reviewsApi } from "../api/endpoints";
 import ManuscriptActions from "../components/ManuscriptActions";
+import PlagiarismPanel from "../components/PlagiarismPanel";
 import {
   ANONYMITY_LABELS,
   Card,
@@ -23,15 +24,18 @@ const optional = (p) => p.catch((e) => (e.status === 403 || e.status === 404 ? n
 
 export default function ManuscriptDetail() {
   const { manuscriptId } = useParams();
-  const { user, isChiefOf } = useAuth();
+  const { user, isAdmin, isChiefOf } = useAuth();
   const [tab, setTab] = useState("overview");
   const [downloadError, setDownloadError] = useState(null);
+  const [inviteError, setInviteError] = useState(null);
 
   const { data, loading, error, reload } = useAsync(async () => {
     const m = await manuscriptsApi.get(manuscriptId);
-    const isChief = isChiefOf(m.journal_id);
-    const isEditor = isChief || m.assigned_editor_id === user.id;
     const isOwner = m.submitter_id === user.id;
+    // Conflict of interest: an author or co-author cannot act as editor on this manuscript (System Admins excepted).
+    const conflicted = !isAdmin && (isOwner || m.co_authors.some((a) => a.user_id === user.id));
+    const isChief = isChiefOf(m.journal_id) && !conflicted;
+    const isEditor = isChief || (m.assigned_editor_id === user.id && !conflicted);
     const [journal, versions, history, reviews, decisions, invitations] = await Promise.all([
       journalsApi.get(m.journal_id),
       manuscriptsApi.versions(m.id),
@@ -40,7 +44,7 @@ export default function ManuscriptDetail() {
       isOwner || isEditor ? optional(decisionsApi.list(m.id)) : Promise.resolve(null),
       isEditor ? optional(reviewsApi.invitationsFor(m.id)) : Promise.resolve(null),
     ]);
-    return { m, journal, versions, history, reviews, decisions, invitations, viewer: { isChief, isEditor, isOwner, isReviewer: !isOwner && !isEditor } };
+    return { m, journal, versions, history, reviews, decisions, invitations, viewer: { isChief, isEditor, isOwner, conflicted, isReviewer: !isOwner && !isEditor && !conflicted } };
   }, [manuscriptId, user.id]);
 
   if (loading && !data) return <Loading />;
@@ -57,8 +61,20 @@ export default function ManuscriptDetail() {
     reviews && ["reviews", `Reviews (${reviews.length})`],
     invitations && ["invitations", `Invitations (${invitations.length})`],
     decisions && ["decisions", `Decisions (${decisions.length})`],
+    viewer.isEditor && ["plagiarism", "Plagiarism"],
     history && ["history", "History"],
   ].filter(Boolean);
+
+  const cancelInvitation = async (inv) => {
+    if (!window.confirm(`Cancel the review invitation for ${inv.reviewer_name || `user #${inv.reviewer_id}`}?`)) return;
+    setInviteError(null);
+    try {
+      await reviewsApi.cancel(inv.id);
+      reload();
+    } catch (e) {
+      setInviteError(e);
+    }
+  };
 
   const download = async (v) => {
     setDownloadError(null);
@@ -100,6 +116,12 @@ export default function ManuscriptDetail() {
             );
           })}
         </ol>
+      )}
+
+      {viewer.conflicted && isChiefOf(m.journal_id) && (
+        <div className="alert alert-info">
+          You are an author of this manuscript, so editorial actions are not available to you here (conflict of interest).
+        </div>
       )}
 
       {masked && (
@@ -187,11 +209,12 @@ export default function ManuscriptDetail() {
 
       {tab === "invitations" && (
         <Card title="Reviewer invitations">
+          <ErrorAlert error={inviteError} onClose={() => setInviteError(null)} />
           {invitations.length === 0 ? (
             <Empty>No reviewers invited yet.</Empty>
           ) : (
             <table className="table">
-              <thead><tr><th>Reviewer</th><th>Round</th><th>Status</th><th>Invited</th><th>Due</th><th>Responded</th></tr></thead>
+              <thead><tr><th>Reviewer</th><th>Round</th><th>Status</th><th>Invited</th><th>Due</th><th>Responded</th><th /></tr></thead>
               <tbody>
                 {invitations.map((i) => (
                   <tr key={i.id}>
@@ -201,6 +224,12 @@ export default function ManuscriptDetail() {
                     <td>{formatDate(i.created_at, false)}</td>
                     <td>{formatDate(i.due_at, false)}</td>
                     <td>{formatDate(i.responded_at)}</td>
+                    <td className="right">
+                      {/* Backend allows cancelling pending invitations and accepted ones without a submitted review. */}
+                      {(i.status === "pending" || i.status === "accepted") && (
+                        <button className="btn btn-small btn-danger-ghost" onClick={() => cancelInvitation(i)}>Cancel</button>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -229,6 +258,8 @@ export default function ManuscriptDetail() {
           )}
         </Card>
       )}
+
+      {tab === "plagiarism" && <PlagiarismPanel manuscript={m} journal={journal} />}
 
       {tab === "history" && (
         <Card title="Status audit trail">

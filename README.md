@@ -74,6 +74,12 @@ Every seeded user has the password `DemoPassword123!`. The login page also has a
 | `/` | Public home page (shown first to everyone) |
 | `/login`, `/register` | Sign in and create an account |
 | `/dashboard` | Role-aware dashboard: the author view, or the editor view for editors and admins |
+| `/journals`, `/journals/:id` | Journal directory and journal pages (public, no login needed) |
+| `/notifications` | All notifications, with an unread filter and "mark all as read" |
+| `/manuscripts/:id` | Manuscript page; editors also get the **Plagiarism** tab and can cancel open review invitations |
+| `/journal-admin/:id` | Chief Editor: workflow policy, editorial team (add members by searching users), email templates |
+| `/admin/journals` | System Admin: all journals with an Active / Inactive filter; deactivate or reactivate |
+| `/admin/email-logs` | System Admin: log of every notification email |
 
 ## Structure
 
@@ -99,19 +105,28 @@ src/
 
 The manuscript page shows a status pipeline, a role-aware action bar, and tabs for Overview, Files, Reviews, Invitations, Decisions, and the immutable status audit trail.
 
-## How per-journal roles are detected (Week 1 workaround)
+## How per-journal roles are detected
 
-`GET /users/me` does not return journal memberships. After login the app therefore probes, for each journal:
+After login the app calls `GET /users/me/journal-roles` (one row per journal role) and keeps the highest
+editorial role per journal (Chief Editor over Handling Editor). System Admins are treated as Chief Editor
+of every journal through `is_system_admin` on `GET /users/me`.
 
-- `GET /journals/{id}/workflow-config`: a 200 response means the user is a **chief_editor**
-- `GET /journals/{id}/manuscripts?page_size=1`: a 200 response means the user is a **handling_editor**
+Conflict of interest: on a manuscript where the user is the submitter or a linked co-author, editorial
+actions are hidden (System Admins excepted). The backend enforces the same rule.
 
-The expected 403 responses appear in the browser network tab and are harmless.
+## Week 2 backend features used by the frontend
 
-## Suggested backend additions (would simplify the frontend)
+| Feature | Endpoints |
+| --- | --- |
+| Journal roles | `GET /users/me/journal-roles` |
+| Reviewer list for Handling Editors | `GET /journals/{id}/members?role=reviewer` |
+| User search (Chief Editors, admins) | `GET /users/search?q=` (at least 2 characters) |
+| Admin journal directory | `GET /admin/journals?is_active=` |
+| Cancel a review invitation | `POST /review-invitations/{id}/cancel` |
+| Notifications | `GET /notifications`, `POST /notifications/{id}/read`, `POST /notifications/read-all` |
+| Email templates and log | `GET/PUT /journals/{id}/email-templates`, `GET /admin/email-logs` |
+| Plagiarism screening | `POST /manuscripts/{id}/versions/{v}/plagiarism-checks`, `GET /manuscripts/{id}/plagiarism-reports` |
 
-1. `GET /users/me/journal-roles`, which returns the current user's memberships. This would replace the probing above.
-2. A way for **Handling Editors** to list a journal's reviewers. Today only Chief Editors and admins can call `GET /journals/{id}/members`, so handling editors must type the reviewer's user ID when inviting.
-3. A user lookup that Chief Editors can call when adding members. Today only admins can search `/admin/users`, so chiefs must enter user IDs; users can see their own ID on the Profile page.
-4. Admin listing of **inactive** journals. `GET /journals` returns active journals only.
-5. `accepted → production → published` transitions are not exposed yet. They are planned for the publishing week.
+Not available yet (waiting for the backend): the original PDF file name on download needs the CORS
+`Content-Disposition` change (until then the uploaded file name is used), and publishing / DOI / volumes
+are planned for Week 3.

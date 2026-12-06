@@ -8,6 +8,7 @@ const TABS = [
   ["accepted", "In progress"],
   ["completed", "Completed"],
   ["declined", "Declined"],
+  ["cancelled", "Cancelled"],
   ["", "All"],
 ];
 

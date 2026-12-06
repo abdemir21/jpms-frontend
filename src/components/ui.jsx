@@ -18,6 +18,11 @@ export const STATUS_LABELS = {
   declined: "Declined",
   completed: "Completed",
   expired: "Expired",
+  cancelled: "Cancelled",
+  // plagiarism reports
+  clean: "Clean",
+  flagged: "Flagged",
+  high_similarity: "High similarity",
 };
 
 export const RECOMMENDATION_LABELS = {
@@ -88,6 +93,22 @@ export function StatusBadge({ status }) {
   return <span className={`badge badge-${status}`}>{humanize(status)}</span>;
 }
 
+/** Accept quality gates: min_reviewers has required/actual; plagiarism_check has a reason and report status. */
+function describeGateViolation(v) {
+  if (v.gate === "plagiarism_check") {
+    if (v.reason === "plagiarism_report_missing") return `Plagiarism check required: run a plagiarism check on version ${v.version_number} before accepting.`;
+    if (v.reason === "high_similarity_detected")
+      return `Plagiarism check: the latest report for version ${v.version_number} shows high similarity (${Number(v.similarity_score).toFixed(1)}%).`;
+    return `Plagiarism check gate: ${v.reason}`;
+  }
+  return (
+    <>
+      Gate <code>{v.gate}</code>: required {v.required}, actual {v.actual}
+      {v.review_round != null && ` (round ${v.review_round})`}
+    </>
+  );
+}
+
 export function ErrorAlert({ error, onClose }) {
   if (!error) return null;
   let extra = null;
@@ -105,9 +126,7 @@ export function ErrorAlert({ error, onClose }) {
     extra = (
       <ul>
         {error.details.violations.map((v, i) => (
-          <li key={i}>
-            Gate <code>{v.gate}</code>: required {v.required}, actual {v.actual} (round {v.review_round})
-          </li>
+          <li key={i}>{describeGateViolation(v)}</li>
         ))}
       </ul>
     );

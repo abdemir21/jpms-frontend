@@ -1,8 +1,14 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
-import { fetchAll, journalsApi } from "../api/endpoints";
-import { ErrorAlert, Field, KeywordInput, Loading, Modal, useAsync } from "../components/ui";
+import { adminJournalsApi, fetchAll, journalsApi } from "../api/endpoints";
+import { ErrorAlert, Field, KeywordInput, Loading, Modal, SuccessAlert, useAsync } from "../components/ui";
+
+const FILTERS = [
+  ["", "All"],
+  ["true", "Active"],
+  ["false", "Inactive"],
+];
 
 const blank = {
   title: "",
@@ -20,13 +26,29 @@ const blank = {
 export default function AdminJournals() {
   const { refreshSession } = useAuth();
   const [editing, setEditing] = useState(null); // null | "new" | journal
-  // GET /journals only lists active journals; inactive ones disappear from the directory.
-  const { data, loading, error, reload } = useAsync(() => fetchAll(journalsApi.list), []);
+  const [filter, setFilter] = useState("");
+  const [actionError, setActionError] = useState(null);
+  const [message, setMessage] = useState(null);
+  // GET /admin/journals includes inactive journals (the public GET /journals does not).
+  const { data, loading, error, reload } = useAsync(() => fetchAll(adminJournalsApi.list, filter ? { is_active: filter } : {}), [filter]);
 
   const done = () => {
     setEditing(null);
     reload();
     refreshSession();
+  };
+
+  const setActive = async (j, is_active) => {
+    if (!is_active && !window.confirm(`Deactivate ${j.title}? It will disappear from the public journal directory.`)) return;
+    setActionError(null);
+    setMessage(null);
+    try {
+      await journalsApi.update(j.id, { is_active });
+      setMessage(`${j.title} is now ${is_active ? "active" : "inactive"}.`);
+      done();
+    } catch (e) {
+      setActionError(e);
+    }
   };
 
   return (
@@ -38,14 +60,23 @@ export default function AdminJournals() {
         </div>
         <button className="btn btn-primary" onClick={() => setEditing("new")}>+ New journal</button>
       </header>
-      <ErrorAlert error={error} />
+      <div className="tabs">
+        {FILTERS.map(([v, label]) => (
+          <button key={label} className={filter === v ? "active" : ""} onClick={() => setFilter(v)}>{label}</button>
+        ))}
+      </div>
+      <SuccessAlert message={message} onClose={() => setMessage(null)} />
+      <ErrorAlert error={error || actionError} onClose={() => setActionError(null)} />
       {loading ? (
         <Loading />
       ) : !data ? null /* the request failed: only the error message above is shown */ : (
-        <div className="card">
+        <div className="card table-wrap">
           <table className="table">
-            <thead><tr><th>ID</th><th>Title</th><th>Slug</th><th>ISSN</th><th>APC</th><th /></tr></thead>
+            <thead><tr><th>ID</th><th>Title</th><th>Slug</th><th>ISSN</th><th>APC</th><th>Status</th><th /></tr></thead>
             <tbody>
+              {data.length === 0 && (
+                <tr><td colSpan={7} className="muted center">No {filter === "false" ? "inactive" : filter === "true" ? "active" : ""} journals.</td></tr>
+              )}
               {data.map((j) => (
                 <tr key={j.id}>
                   <td className="muted">{j.id}</td>
@@ -53,7 +84,13 @@ export default function AdminJournals() {
                   <td><code>{j.slug}</code></td>
                   <td>{j.issn || "—"}</td>
                   <td>{j.apc_enabled ? `${(j.apc_amount_cents / 100).toFixed(2)} ${j.apc_currency}` : "—"}</td>
+                  <td><span className={`badge ${j.is_active ? "badge-accepted" : "badge-withdrawn"}`}>{j.is_active ? "Active" : "Inactive"}</span></td>
                   <td className="right row end">
+                    {j.is_active ? (
+                      <button className="btn btn-small btn-danger-ghost" onClick={() => setActive(j, false)}>Deactivate</button>
+                    ) : (
+                      <button className="btn btn-small btn-primary" onClick={() => setActive(j, true)}>Reactivate</button>
+                    )}
                     <Link className="btn btn-small" to={`/journal-admin/${j.id}`}>Workflow & team</Link>
                     <button className="btn btn-small" onClick={() => setEditing(j)}>Edit</button>
                   </td>

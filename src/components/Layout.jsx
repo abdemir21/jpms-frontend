@@ -4,6 +4,7 @@ import { useAuth } from "../auth/AuthContext";
 import { reviewsApi } from "../api/endpoints";
 import { ROLE_LABELS } from "./ui";
 import Icon, { Wave } from "./icons";
+import { NotificationBell } from "./notifications";
 
 export function initials(name = "") {
   const clean = name.replace(/^(Dr\.|Prof\.)\s*/i, "").trim();
@@ -101,10 +102,12 @@ export default function Layout({ children }) {
               <div className="nav-section">Administration</div>
               <NavItem to="/admin/users" icon="users">Users</NavItem>
               <NavItem to="/admin/journals" icon="book">Manage Journals</NavItem>
+              <NavItem to="/admin/email-logs" icon="mail">Email Log</NavItem>
             </>
           )}
 
           <div className="nav-divider" />
+          <NavItem to="/notifications" icon="bell">Notifications</NavItem>
           <NavItem to="/profile" icon="user">Profile</NavItem>
           <button className="nav-link" onClick={signOut}>
             <Icon name="logout" />
@@ -131,10 +134,7 @@ export default function Layout({ children }) {
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search journals…" aria-label="Search journals" />
           </form>
           <div className="topbar-right">
-            <Link to="/reviews" className="icon-btn bell" aria-label={`${pending} pending review invitations`} title="Review invitations">
-              <Icon name="bell" size={20} />
-              {pending > 0 && <span className="bell-dot" />}
-            </Link>
+            <NotificationBell userId={user.id} />
             <div className="user-menu" ref={menuRef}>
               <button className="user-trigger" onClick={() => setMenuOpen((o) => !o)} aria-expanded={menuOpen}>
                 <span className="avatar">{initials(user.full_name)}</span>

@@ -4,38 +4,26 @@ import { authApi, fetchAll, journalsApi, usersApi } from "../api/endpoints";
 
 const AuthContext = createContext(null);
 
+// Higher number wins when a user holds several roles in the same journal.
+const EDITORIAL_RANK = { chief_editor: 2, handling_editor: 1 };
+
 /**
- * Week 1 has no "my journal roles" endpoint, so editorial roles are detected by
- * probing RBAC-protected endpoints per journal:
- *   GET /journals/{id}/workflow-config -> 200 only for chief_editor (or admin)
- *   GET /journals/{id}/manuscripts     -> 200 for chief_editor / handling_editor
- * Reviewer/author capabilities need no probe: /review-invitations and
- * /manuscripts are always scoped to the current user.
+ * Editorial roles come from GET /users/me/journal-roles (one row per journal role).
+ * Only editorial roles are kept here; reviewer/author pages are scoped to the user by the API.
+ * System Admins get only their real memberships from that endpoint, so they are
+ * still treated as Chief Editor of every journal via is_system_admin.
  */
-async function detectJournalRoles(user) {
-  const journals = await fetchAll(journalsApi.list);
+async function loadJournalRoles(user) {
+  const [journals, rows] = await Promise.all([fetchAll(journalsApi.list), user.is_system_admin ? [] : usersApi.journalRoles()]);
   const roles = {};
   if (user.is_system_admin) {
     journals.forEach((j) => (roles[j.id] = "chief_editor"));
     return { journals, roles };
   }
-  await Promise.all(
-    journals.map(async (j) => {
-      try {
-        await journalsApi.getWorkflow(j.id);
-        roles[j.id] = "chief_editor";
-        return;
-      } catch {
-        /* not chief */
-      }
-      try {
-        await journalsApi.manuscripts(j.id, { page_size: 1 });
-        roles[j.id] = "handling_editor";
-      } catch {
-        /* not an editor here */
-      }
-    })
-  );
+  rows.forEach(({ journal_id, role }) => {
+    if (!EDITORIAL_RANK[role]) return;
+    if (!roles[journal_id] || EDITORIAL_RANK[role] > EDITORIAL_RANK[roles[journal_id]]) roles[journal_id] = role;
+  });
   return { journals, roles };
 }
 
@@ -58,7 +46,7 @@ export function AuthProvider({ children }) {
     }
     try {
       const me = await usersApi.me();
-      const { journals: js, roles } = await detectJournalRoles(me);
+      const { journals: js, roles } = await loadJournalRoles(me);
       setUser(me);
       setJournals(js);
       setJournalRoles(roles);

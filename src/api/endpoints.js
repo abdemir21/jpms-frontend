@@ -1,4 +1,5 @@
-// One function per backend route (week-1-core, /api/v1).
+// One function per backend route (/api/v1): Week 1 core plus the Week 2 additions
+// (journal roles, user search, admin journals, notifications, email templates/logs, plagiarism).
 import { request, downloadFile } from "./client";
 
 export const authApi = {
@@ -9,6 +10,32 @@ export const authApi = {
 export const usersApi = {
   me: () => request("/users/me"),
   updateMe: (data) => request("/users/me", { method: "PATCH", body: data }),
+  /** One row per (journal, role) for active journals; System Admins get only real memberships. */
+  journalRoles: () => request("/users/me/journal-roles"),
+  /** Chief Editors (of any active journal) and System Admins; q needs at least 2 characters. */
+  search: (params) => request("/users/search", { params }),
+};
+
+export const adminJournalsApi = {
+  /** System Admin: all journals, optionally filtered with is_active=true|false. */
+  list: (params) => request("/admin/journals", { params }),
+};
+
+export const adminEmailLogsApi = {
+  list: (params) => request("/admin/email-logs", { params }),
+};
+
+export const notificationsApi = {
+  /** Returns { items, total, page, page_size, unread_count }. */
+  list: (params) => request("/notifications", { params }),
+  read: (id) => request(`/notifications/${id}/read`, { method: "POST" }),
+  readAll: () => request("/notifications/read-all", { method: "POST" }),
+};
+
+export const plagiarismApi = {
+  run: (manuscriptId, versionNumber) => request(`/manuscripts/${manuscriptId}/versions/${versionNumber}/plagiarism-checks`, { method: "POST" }),
+  listForManuscript: (manuscriptId, params) => request(`/manuscripts/${manuscriptId}/plagiarism-reports`, { params }),
+  get: (reportId) => request(`/plagiarism-reports/${reportId}`),
 };
 
 export const adminUsersApi = {
@@ -28,6 +55,8 @@ export const journalsApi = {
   addMember: (id, data) => request(`/journals/${id}/members`, { method: "POST", body: data }),
   removeMember: (id, membershipId) => request(`/journals/${id}/members/${membershipId}`, { method: "DELETE" }),
   manuscripts: (id, params) => request(`/journals/${id}/manuscripts`, { params }),
+  emailTemplates: (id) => request(`/journals/${id}/email-templates`),
+  updateEmailTemplate: (id, eventType, data) => request(`/journals/${id}/email-templates/${eventType}`, { method: "PUT", body: data }),
 };
 
 export const manuscriptsApi = {
@@ -62,6 +91,8 @@ export const reviewsApi = {
   accept: (id) => request(`/review-invitations/${id}/accept`, { method: "POST" }),
   decline: (id, decline_reason) => request(`/review-invitations/${id}/decline`, { method: "POST", body: { decline_reason } }),
   submitReview: (id, data) => request(`/review-invitations/${id}/review`, { method: "POST", body: data }),
+  /** Editors: cancel a pending invitation, or an accepted one whose review is not submitted yet. */
+  cancel: (id) => request(`/review-invitations/${id}/cancel`, { method: "POST" }),
 };
 
 export const decisionsApi = {

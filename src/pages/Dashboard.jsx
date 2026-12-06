@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
-import { journalsApi, manuscriptsApi, reviewsApi } from "../api/endpoints";
+import { journalsApi, manuscriptsApi, notificationsApi, reviewsApi } from "../api/endpoints";
 import { Empty, ErrorAlert, Loading, StatusBadge, formatDate, humanize, parseDate, useAsync } from "../components/ui";
 import Icon, { BookIllustration } from "../components/icons";
 import { useRoleLabel } from "../components/Layout";
@@ -91,21 +91,24 @@ function QuickActions({ actions }) {
 
 function AuthorDashboard() {
   const { data, loading, error } = useAsync(async () => {
-    const [mine, pending] = await Promise.all([
+    const [mine, pending, notifications] = await Promise.all([
       manuscriptsApi.mine({ page_size: 100 }),
       reviewsApi.myInvitations({ status: "pending", page_size: 5 }),
+      // Announcements still work if notifications can't be loaded.
+      notificationsApi.list({ unread_only: true, page_size: 3 }).catch(() => ({ items: [] })),
     ]);
-    return { mine: mine.items, pending };
+    return { mine: mine.items, pending, notifications: notifications.items };
   }, []);
 
   if (loading) return <Loading />;
   if (error) return <ErrorAlert error={error} />;
 
-  const { mine, pending } = data;
+  const { mine, pending, notifications } = data;
   const recent = [...mine].sort(byNewest).slice(0, 5);
   const revisions = mine.filter((m) => m.status === "revision_requested");
   const drafts = mine.filter((m) => m.status === "draft");
   const notes = [
+    ...notifications.map((n) => [n.entity_type === "manuscript" && n.entity_id ? `/manuscripts/${n.entity_id}` : "/notifications", `${n.title}: ${n.body}`]),
     ...pending.items.map((inv) => [`/reviews/${inv.id}`, `Review invitation: “${inv.manuscript_title}” — due ${formatDate(inv.due_at, false)}.`]),
     ...revisions.map((m) => [`/manuscripts/${m.id}`, `Revision requested for “${m.title}”.`]),
     ...drafts.map((m) => [`/manuscripts/${m.id}`, `Draft “${m.title}” has not been submitted yet.`]),

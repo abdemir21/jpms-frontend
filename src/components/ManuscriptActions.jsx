@@ -80,6 +80,10 @@ function UploadModal({ manuscript, revision, onDone, onClose }) {
   );
 }
 
+// Authors and linked co-authors of a manuscript (user IDs); the backend rejects them as its editor or reviewer (409, conflict of interest).
+const authorIds = (m) => new Set([m.submitter_id, ...(m.co_authors || []).map((a) => a.user_id)].filter(Boolean));
+const COI_SUFFIX = " — author (conflict of interest)";
+
 function AssignEditorModal({ manuscript, onDone, onClose }) {
   const [members, setMembers] = useState(null);
   const [editorId, setEditorId] = useState(manuscript.assigned_editor_id || "");
@@ -113,7 +117,9 @@ function AssignEditorModal({ manuscript, onDone, onClose }) {
           <select required value={editorId} onChange={(e) => setEditorId(e.target.value)} disabled={!members}>
             <option value="">{members ? "Select an editor…" : "Loading…"}</option>
             {members?.map((m) => (
-              <option key={m.id} value={m.user_id}>{m.user.full_name} — {ROLE_LABELS[m.role]}</option>
+              <option key={m.id} value={m.user_id} disabled={authorIds(manuscript).has(m.user_id)}>
+                {m.user.full_name} — {ROLE_LABELS[m.role]}{authorIds(manuscript).has(m.user_id) ? COI_SUFFIX : ""}
+              </option>
             ))}
           </select>
         </Field>
@@ -128,18 +134,19 @@ function AssignEditorModal({ manuscript, onDone, onClose }) {
 
 const BLOCKING_INVITATION = ["pending", "accepted", "completed"];
 
-function InviteReviewerModal({ manuscript, canListMembers, existing, onDone, onClose }) {
+function InviteReviewerModal({ manuscript, existing, onDone, onClose }) {
+  // Chief and Handling Editors can list journal members; if that ever fails, fall back to typing an ID.
+  const [canListMembers, setCanListMembers] = useState(true);
   const [reviewers, setReviewers] = useState(null);
   const [reviewerId, setReviewerId] = useState("");
   const [dueAt, setDueAt] = useState("");
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (!canListMembers) return;
     fetchAll((p) => journalsApi.members(manuscript.journal_id, { ...p, role: "reviewer" }))
       .then((all) => setReviewers(all.filter((m) => m.user.is_active)))
-      .catch(setError);
-  }, [canListMembers, manuscript.journal_id]);
+      .catch((e) => (e.status === 403 ? setCanListMembers(false) : setError(e)));
+  }, [manuscript.journal_id]);
   // Only open or finished invitations block a re-invite; declined or expired ones can be re-sent (backend rule).
   const alreadyInvited = new Set(
     existing
@@ -172,14 +179,15 @@ function InviteReviewerModal({ manuscript, canListMembers, existing, onDone, onC
             <select required value={reviewerId} onChange={(e) => setReviewerId(e.target.value)} disabled={!reviewers}>
               <option value="">{reviewers ? "Select a reviewer…" : "Loading…"}</option>
               {reviewers?.map((m) => (
-                <option key={m.id} value={m.user_id} disabled={alreadyInvited.has(m.user_id)}>
-                  {m.user.full_name}{m.user.affiliation ? ` (${m.user.affiliation})` : ""}{alreadyInvited.has(m.user_id) ? " — already invited" : ""}
+                <option key={m.id} value={m.user_id} disabled={alreadyInvited.has(m.user_id) || authorIds(manuscript).has(m.user_id)}>
+                  {m.user.full_name}{m.user.affiliation ? ` (${m.user.affiliation})` : ""}
+                  {authorIds(manuscript).has(m.user_id) ? COI_SUFFIX : alreadyInvited.has(m.user_id) ? " — already invited" : ""}
                 </option>
               ))}
             </select>
           </Field>
         ) : (
-          <Field label="Reviewer user ID" hint="Handling editors cannot list journal members in Week 1 — ask the Chief Editor for reviewer IDs.">
+          <Field label="Reviewer user ID" hint="The reviewer list could not be loaded for your account. Ask the Chief Editor for the reviewer's user ID.">
             <input type="number" min={1} required value={reviewerId} onChange={(e) => setReviewerId(e.target.value)} />
           </Field>
         )}
@@ -335,7 +343,7 @@ export default function ManuscriptActions({ manuscript: m, journal, viewer, invi
       {modal === "desk-reject" && (
         <ConfirmModal title="Desk reject" description="A documented rationale is required and stored in the audit history." textLabel="Rationale" textRequired confirmLabel="Reject" danger onConfirm={(r) => manuscriptsApi.deskReject(m.id, r).then(onChange)} onClose={close} />
       )}
-      {modal === "invite" && <InviteReviewerModal manuscript={m} canListMembers={isChief} existing={invitations || []} onDone={onChange} onClose={close} />}
+      {modal === "invite" && <InviteReviewerModal manuscript={m} existing={invitations || []} onDone={onChange} onClose={close} />}
       {modal === "decision" && (
         <DecisionModal manuscript={m} isChief={isChief} minReviewers={minReviewers} completedReviews={completedThisRound} onDone={onChange} onClose={close} />
       )}

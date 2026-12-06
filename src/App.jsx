@@ -19,6 +19,8 @@ import JournalAdmin from "./pages/JournalAdmin";
 import AdminUsers from "./pages/AdminUsers";
 import AdminJournals from "./pages/AdminJournals";
 import Profile from "./pages/Profile";
+import Notifications from "./pages/Notifications";
+import AdminEmailLogs from "./pages/AdminEmailLogs";
 
 function RequireAuth({ children }) {
   const { user, loading } = useAuth();
@@ -67,8 +69,10 @@ export default function App() {
         <Route path="editorial/:journalId" element={<EditorialQueue />} />
         <Route path="journal-admin/:journalId" element={<JournalAdmin />} />
         <Route path="profile" element={<Profile />} />
+        <Route path="notifications" element={<Notifications />} />
         <Route path="admin/users" element={<RequireAdmin><AdminUsers /></RequireAdmin>} />
         <Route path="admin/journals" element={<RequireAdmin><AdminJournals /></RequireAdmin>} />
+        <Route path="admin/email-logs" element={<RequireAdmin><AdminEmailLogs /></RequireAdmin>} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Route>
     </Routes>
