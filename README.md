@@ -67,6 +67,20 @@ Every seeded user has the password `DemoPassword123!`. The login page also has a
 | SSL / certificate error during `pip install` (macOS) | Open **Applications → Python 3.x** and double-click **Install Certificates.command**. |
 | Login fails with a network error | The backend is not running, or `.env` is missing in the frontend folder. |
 
+## Tests
+
+```bash
+npm test             # run all tests once
+npm run test:watch   # re-run tests while you edit
+```
+
+Tests use [Vitest](https://vitest.dev) and Testing Library in a simulated browser. API calls are mocked inside the
+tests, so **no backend is needed**. They cover the backend-reported fixes (withdraw rules, member pickers, dates,
+failed list pages), journal roles, conflict of interest, notifications links and the plagiarism tab.
+Test files sit next to the code they test (`*.test.jsx`).
+
+GitHub Actions (`.github/workflows/ci.yml`) runs `npm ci`, `npm test` and `npm run build` on every push and pull request.
+
 ## Pages
 
 | URL | Page |
