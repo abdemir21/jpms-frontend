@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { useAuth } from "../auth/AuthContext";
 import { plagiarismApi } from "../api/endpoints";
 import { Card, Empty, ErrorAlert, Loading, StatusBadge, formatDate, useAsync } from "./ui";
 
@@ -33,6 +34,11 @@ export default function PlagiarismPanel({ manuscript: m, journal }) {
       setBusy(false);
     }
   };
+
+  // The backend only lets editorial users open another manuscript (403 otherwise), so a matched source
+  // is a link only for System Admins and Chief Editors of the source's journal; others see the title only.
+  const { isAdmin, isChiefOf } = useAuth() || {};
+  const canOpen = (source) => !!source.matched_manuscript_id && (isAdmin || (source.journal_id != null && !!isChiefOf?.(source.journal_id)));
 
   const required = journal.workflow_config.require_plagiarism_check;
   const current = (reports || []).find((r) => r.version_number === m.current_version_number);
@@ -68,13 +74,13 @@ export default function PlagiarismPanel({ manuscript: m, journal }) {
       ) : !reports ? null : reports.length === 0 ? (
         <Card><Empty>No plagiarism reports yet.</Empty></Card>
       ) : (
-        reports.map((r) => <ReportCard key={r.id} report={r} isCurrent={r.version_number === m.current_version_number} />)
+        reports.map((r) => <ReportCard key={r.id} report={r} isCurrent={r.version_number === m.current_version_number} canOpen={canOpen} />)
       )}
     </div>
   );
 }
 
-function ReportCard({ report: r, isCurrent }) {
+function ReportCard({ report: r, isCurrent, canOpen }) {
   return (
     <section className="card plagiarism-report">
       <header className="card-header">
@@ -107,7 +113,7 @@ function ReportCard({ report: r, isCurrent }) {
               <details key={i} className="match">
                 <summary>
                   <span className="grow">
-                    {s.matched_manuscript_id ? <Link to={`/manuscripts/${s.matched_manuscript_id}`}>{s.title}</Link> : s.title}
+                    {canOpen(s) ? <Link to={`/manuscripts/${s.matched_manuscript_id}`}>{s.title}</Link> : s.title}
                     {s.matched_version_number ? <span className="muted small"> · v{s.matched_version_number}</span> : null}
                   </span>
                   <span className="pill small">{SCOPE_LABELS[s.source_scope] || s.source_scope}</span>

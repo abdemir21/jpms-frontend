@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useAuth } from "../auth/AuthContext";
 import { notificationsApi } from "../api/endpoints";
 import { Empty, ErrorAlert, Loading, Pagination, SuccessAlert, useAsync } from "../components/ui";
-import { NotificationItem, useOpenNotification } from "../components/notifications";
+import { NotificationItem, announceNotificationsChanged, useNotificationsChanged, useOpenNotification } from "../components/notifications";
 
 const PAGE_SIZE = 20;
 
@@ -16,14 +16,15 @@ export default function Notifications() {
     () => notificationsApi.list({ page, page_size: PAGE_SIZE, unread_only: unreadOnly }),
     [page, unreadOnly]
   );
-  const open = useOpenNotification(user.id, reload);
+  useNotificationsChanged(reload);
+  const open = useOpenNotification(user.id);
 
   const readAll = async () => {
     setActionError(null);
     try {
       const r = await notificationsApi.readAll();
       setMessage(r.updated_count ? `${r.updated_count} notification${r.updated_count > 1 ? "s" : ""} marked as read.` : "Everything was already read.");
-      reload();
+      announceNotificationsChanged(); // reloads this page and the bell
     } catch (e) {
       setActionError(e);
     }

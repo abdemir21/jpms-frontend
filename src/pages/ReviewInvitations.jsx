@@ -42,16 +42,21 @@ export default function ReviewInvitations() {
             <tbody>
               {data.items.map((inv) => {
                 const overdue = inv.status === "accepted" && !!inv.due_at && parseDate(inv.due_at) < new Date();
+                // A pending invitation can only be accepted while the manuscript is under review (backend rule).
+                const closed = inv.status === "pending" && inv.manuscript_status && inv.manuscript_status !== "under_review";
                 return (
                   <tr key={inv.id}>
                     <td><Link to={`/reviews/${inv.id}`}>{inv.manuscript_title}</Link></td>
                     <td>{inv.review_round}</td>
-                    <td><StatusBadge status={inv.status} /></td>
+                    <td>
+                      <StatusBadge status={inv.status} />
+                      {closed && <div className="muted small">Manuscript no longer under review</div>}
+                    </td>
                     <td>{formatDate(inv.created_at, false)}</td>
                     <td className={overdue ? "text-danger" : ""}>{formatDate(inv.due_at, false)}{overdue && " (overdue)"}</td>
                     <td className="right">
                       <Link to={`/reviews/${inv.id}`} className="btn btn-small">
-                        {inv.status === "pending" ? "Respond" : inv.status === "accepted" ? "Write review" : "Open"}
+                        {closed ? "Open" : inv.status === "pending" ? "Respond" : inv.status === "accepted" ? "Write review" : "Open"}
                       </Link>
                     </td>
                   </tr>

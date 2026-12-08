@@ -28,3 +28,17 @@ describe("where a notification leads ([FE] 17)", () => {
     expect(await notificationTarget({ entity_type: null, entity_id: null }, 7)).toBeNull();
   });
 });
+
+describe("bell stays in sync with the notifications page ([FE] 32)", () => {
+  it("refreshes listeners when notifications are marked read elsewhere", async () => {
+    const { renderHook } = await import("@testing-library/react");
+    const { announceNotificationsChanged, useNotificationsChanged } = await import("./notifications");
+    const handler = vi.fn();
+    const { unmount } = renderHook(() => useNotificationsChanged(handler));
+    announceNotificationsChanged();
+    expect(handler).toHaveBeenCalledTimes(1);
+    unmount();
+    announceNotificationsChanged();
+    expect(handler).toHaveBeenCalledTimes(1); // listener removed on unmount
+  });
+});

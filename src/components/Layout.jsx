@@ -12,11 +12,14 @@ export function initials(name = "") {
   return ((parts[0]?.[0] || "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
 }
 
+/** Header badge: the user's highest role across all journals (Admin > Chief > Handling > Reviewer > Author). */
 export function useRoleLabel() {
-  const { isAdmin, editorJournals, roleIn } = useAuth();
+  const { isAdmin, chiefJournals, editorJournals, isReviewer } = useAuth();
   if (isAdmin) return "Admin";
-  if (editorJournals.length) return ROLE_LABELS[roleIn(editorJournals[0].id)] || "Editor";
-  return "Author";
+  if (chiefJournals.length) return ROLE_LABELS.chief_editor;
+  if (editorJournals.length) return ROLE_LABELS.handling_editor;
+  if (isReviewer) return ROLE_LABELS.reviewer;
+  return ROLE_LABELS.author;
 }
 
 function NavItem({ to, icon, children, tag, end }) {

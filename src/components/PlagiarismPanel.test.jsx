@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import PlagiarismPanel from "./PlagiarismPanel";
@@ -7,6 +7,14 @@ import { plagiarismApi } from "../api/endpoints";
 vi.mock("../api/endpoints", async (importOriginal) => {
   const real = await importOriginal();
   return { ...real, plagiarismApi: { ...real.plagiarismApi, listForManuscript: vi.fn(), run: vi.fn() } };
+});
+
+// Chief Editor of journal 1 unless a test changes it.
+const auth = { isAdmin: false, isChiefOf: (id) => id === 1 };
+vi.mock("../auth/AuthContext", () => ({ useAuth: () => auth }));
+beforeEach(() => {
+  auth.isAdmin = false;
+  auth.isChiefOf = (id) => id === 1;
 });
 
 const m = { id: 3, current_version_number: 2 };
@@ -67,5 +75,21 @@ describe("plagiarism tab ([FE] 18)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Run check on v2" }));
     expect(await screen.findByText("2.0%")).toBeInTheDocument();
     expect(plagiarismApi.run).toHaveBeenCalledWith(3, 2);
+  });
+
+  it("shows matched sources as plain text to a Handling Editor (opening them would be 403, [FE] 31)", async () => {
+    auth.isChiefOf = () => false;
+    plagiarismApi.listForManuscript.mockResolvedValue([report()]);
+    renderPanel();
+    expect(await screen.findByText("Similar paper")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Similar paper" })).not.toBeInTheDocument();
+  });
+
+  it("does not link to a manuscript in a journal the Chief Editor does not run", async () => {
+    const other = report({ matched_sources: [{ source_scope: "published_repository", matched_manuscript_id: 8, matched_version_number: 1, journal_id: 2, title: "Published elsewhere", similarity_score: 20, matched_excerpts: [] }] });
+    plagiarismApi.listForManuscript.mockResolvedValue([other]);
+    renderPanel();
+    expect(await screen.findByText("Published elsewhere")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Published elsewhere" })).not.toBeInTheDocument();
   });
 });

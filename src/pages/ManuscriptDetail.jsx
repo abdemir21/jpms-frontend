@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { decisionsApi, journalsApi, manuscriptsApi, reviewsApi } from "../api/endpoints";
 import ManuscriptActions from "../components/ManuscriptActions";
 import PlagiarismPanel from "../components/PlagiarismPanel";
+import { isManuscriptAuthor } from "../components/coi";
 import {
   ANONYMITY_LABELS,
   Card,
@@ -25,15 +26,23 @@ const optional = (p) => p.catch((e) => (e.status === 403 || e.status === 404 ? n
 export default function ManuscriptDetail() {
   const { manuscriptId } = useParams();
   const { user, isAdmin, isChiefOf } = useAuth();
-  const [tab, setTab] = useState("overview");
+  const [selectedTab, setTab] = useState("overview");
   const [downloadError, setDownloadError] = useState(null);
   const [inviteError, setInviteError] = useState(null);
+
+  // Opening another manuscript (e.g. from a plagiarism match) starts on Overview again,
+  // so a tab the viewer may not have on the new manuscript is never requested.
+  useEffect(() => {
+    setTab("overview");
+    setDownloadError(null);
+    setInviteError(null);
+  }, [manuscriptId]);
 
   const { data, loading, error, reload } = useAsync(async () => {
     const m = await manuscriptsApi.get(manuscriptId);
     const isOwner = m.submitter_id === user.id;
-    // Conflict of interest: an author or co-author cannot act as editor on this manuscript (System Admins excepted).
-    const conflicted = !isAdmin && (isOwner || m.co_authors.some((a) => a.user_id === user.id));
+    // Conflict of interest: an author or co-author (by user ID or email) cannot act as editor on this manuscript (System Admins excepted).
+    const conflicted = !isAdmin && isManuscriptAuthor(m, user);
     const isChief = isChiefOf(m.journal_id) && !conflicted;
     const isEditor = isChief || (m.assigned_editor_id === user.id && !conflicted);
     const [journal, versions, history, reviews, decisions, invitations] = await Promise.all([
@@ -64,6 +73,8 @@ export default function ManuscriptDetail() {
     viewer.isEditor && ["plagiarism", "Plagiarism"],
     history && ["history", "History"],
   ].filter(Boolean);
+  // Fall back to Overview if the selected tab is not available for this viewer/manuscript.
+  const tab = tabs.some(([k]) => k === selectedTab) ? selectedTab : "overview";
 
   const cancelInvitation = async (inv) => {
     if (!window.confirm(`Cancel the review invitation for ${inv.reviewer_name || `user #${inv.reviewer_id}`}?`)) return;
@@ -274,7 +285,7 @@ export default function ManuscriptDetail() {
                 <div className="timeline-dot" />
                 <div>
                   <div><StatusBadge status={h.from_status} /> → <StatusBadge status={h.to_status} /></div>
-                  <div className="muted small">{formatDate(h.created_at)}{h.changed_by_id ? ` · by user #${h.changed_by_id}` : ""}</div>
+                  <div className="muted small">{formatDate(h.created_at)}{h.changed_by_name ? ` · by ${h.changed_by_name}` : h.changed_by_id ? ` · by user #${h.changed_by_id}` : ""}</div>
                   {h.note && <p className="prose small">{h.note}</p>}
                 </div>
               </li>

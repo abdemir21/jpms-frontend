@@ -8,35 +8,40 @@ const AuthContext = createContext(null);
 const EDITORIAL_RANK = { chief_editor: 2, handling_editor: 1 };
 
 /**
- * Editorial roles come from GET /users/me/journal-roles (one row per journal role).
- * Only editorial roles are kept here; reviewer/author pages are scoped to the user by the API.
+ * Roles come from GET /users/me/journal-roles (one row per journal role).
+ * `roles` keeps the highest editorial role per journal (used for editor pages);
+ * `reviewerJournalIds` lists journals where the user is a reviewer (used for the role badge).
  * System Admins get only their real memberships from that endpoint, so they are
  * still treated as Chief Editor of every journal via is_system_admin.
  */
 async function loadJournalRoles(user) {
   const [journals, rows] = await Promise.all([fetchAll(journalsApi.list), user.is_system_admin ? [] : usersApi.journalRoles()]);
   const roles = {};
+  const reviewerJournalIds = [];
   if (user.is_system_admin) {
     journals.forEach((j) => (roles[j.id] = "chief_editor"));
-    return { journals, roles };
+    return { journals, roles, reviewerJournalIds };
   }
   rows.forEach(({ journal_id, role }) => {
+    if (role === "reviewer" && !reviewerJournalIds.includes(journal_id)) reviewerJournalIds.push(journal_id);
     if (!EDITORIAL_RANK[role]) return;
     if (!roles[journal_id] || EDITORIAL_RANK[role] > EDITORIAL_RANK[roles[journal_id]]) roles[journal_id] = role;
   });
-  return { journals, roles };
+  return { journals, roles, reviewerJournalIds };
 }
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [journals, setJournals] = useState([]);
   const [journalRoles, setJournalRoles] = useState({});
+  const [reviewerJournalIds, setReviewerJournalIds] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const logout = useCallback(() => {
     tokenStore.clear();
     setUser(null);
     setJournalRoles({});
+    setReviewerJournalIds([]);
   }, []);
 
   const loadSession = useCallback(async () => {
@@ -46,10 +51,11 @@ export function AuthProvider({ children }) {
     }
     try {
       const me = await usersApi.me();
-      const { journals: js, roles } = await loadJournalRoles(me);
+      const { journals: js, roles, reviewerJournalIds: rj } = await loadJournalRoles(me);
       setUser(me);
       setJournals(js);
       setJournalRoles(roles);
+      setReviewerJournalIds(rj);
     } catch {
       logout();
     } finally {
@@ -75,6 +81,7 @@ export function AuthProvider({ children }) {
   const isEditorOf = (journalId) => !!roleIn(journalId);
   const editorJournals = journals.filter((j) => isEditorOf(j.id));
   const chiefJournals = journals.filter((j) => isChiefOf(j.id));
+  const isReviewer = reviewerJournalIds.length > 0;
 
   return (
     <AuthContext.Provider
@@ -92,6 +99,7 @@ export function AuthProvider({ children }) {
         isEditorOf,
         editorJournals,
         chiefJournals,
+        isReviewer,
       }}
     >
       {children}

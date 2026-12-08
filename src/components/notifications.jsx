@@ -23,23 +23,38 @@ export async function notificationTarget(n, userId) {
   return null;
 }
 
-/** Opens a notification: marks it read, then navigates to the related page if there is one. */
-export function useOpenNotification(userId, onChanged) {
+/**
+ * Read state changes in one place (bell or /notifications page) are announced with a window event,
+ * so the other one refreshes right away instead of waiting for a route change or the 60 s poll.
+ */
+export const NOTIFICATIONS_CHANGED = "jpms:notifications-changed";
+export const announceNotificationsChanged = () => window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED));
+
+/** Calls `handler` whenever notifications were marked read anywhere in the app. */
+export function useNotificationsChanged(handler) {
+  useEffect(() => {
+    window.addEventListener(NOTIFICATIONS_CHANGED, handler);
+    return () => window.removeEventListener(NOTIFICATIONS_CHANGED, handler);
+  }, [handler]);
+}
+
+/** Opens a notification: marks it read (listeners refresh via the event), then navigates to the related page if there is one. */
+export function useOpenNotification(userId) {
   const navigate = useNavigate();
   return useCallback(
     async (n) => {
       if (!n.is_read) {
         try {
           await notificationsApi.read(n.id);
+          announceNotificationsChanged();
         } catch {
           /* still try to open it */
         }
       }
-      onChanged?.();
       const to = await notificationTarget(n, userId);
       if (to) navigate(to);
     },
-    [navigate, onChanged, userId]
+    [navigate, userId]
   );
 }
 
@@ -91,14 +106,15 @@ export function NotificationBell({ userId }) {
     return () => document.removeEventListener("mousedown", close);
   }, []);
 
-  const openItem = useOpenNotification(userId, load);
+  useNotificationsChanged(load);
+  const openItem = useOpenNotification(userId);
   const unread = data?.unread_count || 0;
 
   const readAll = async () => {
     try {
       await notificationsApi.readAll();
     } finally {
-      load();
+      announceNotificationsChanged(); // refreshes this bell and an open /notifications page
     }
   };
 

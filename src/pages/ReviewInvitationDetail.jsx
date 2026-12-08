@@ -12,6 +12,7 @@ import {
   StatusBadge,
   SuccessAlert,
   formatDate,
+  humanize,
   useAsync,
 } from "../components/ui";
 
@@ -77,7 +78,15 @@ export default function ReviewInvitationDetail() {
       <SuccessAlert message={message} onClose={() => setMessage(null)} />
       <ErrorAlert error={actionError} onClose={() => setActionError(null)} />
 
-      {inv.status === "pending" && (
+      {inv.status === "pending" && inv.manuscript_status && inv.manuscript_status !== "under_review" && (
+        <Card title="Manuscript no longer under review">
+          <p className="muted">
+            This manuscript is now <strong>{humanize(inv.manuscript_status)}</strong>, so the invitation can no longer be accepted. No further action is needed.
+          </p>
+        </Card>
+      )}
+
+      {inv.status === "pending" && (!inv.manuscript_status || inv.manuscript_status === "under_review") && (
         <Card title="Respond to invitation">
           <p>You have been invited to review this manuscript. Accepting gives you access to the full text. If you have a conflict of interest or cannot meet the deadline, please decline.</p>
           <div className="row">

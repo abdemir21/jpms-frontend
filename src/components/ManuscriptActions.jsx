@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { decisionsApi, fetchAll, journalsApi, manuscriptsApi, reviewsApi } from "../api/endpoints";
+import { decisionsApi, fetchAll, journalsApi, manuscriptsApi, plagiarismApi, reviewsApi } from "../api/endpoints";
+import { useAuth } from "../auth/AuthContext";
 import { ErrorAlert, Field, Modal, RECOMMENDATION_LABELS, ROLE_LABELS } from "./ui";
+import { isManuscriptAuthor, reviewerConflict } from "./coi";
 
 /* Generic modal: optional textarea + confirm. */
 function ConfirmModal({ title, description, textLabel, textRequired, confirmLabel, danger, onConfirm, onClose }) {
@@ -80,8 +82,7 @@ function UploadModal({ manuscript, revision, onDone, onClose }) {
   );
 }
 
-// Authors and linked co-authors of a manuscript (user IDs); the backend rejects them as its editor or reviewer (409, conflict of interest).
-const authorIds = (m) => new Set([m.submitter_id, ...(m.co_authors || []).map((a) => a.user_id)].filter(Boolean));
+// Authors and co-authors (by user ID or email) are rejected by the backend as editor or reviewer (409, conflict of interest).
 const COI_SUFFIX = " — author (conflict of interest)";
 
 function AssignEditorModal({ manuscript, onDone, onClose }) {
@@ -116,11 +117,14 @@ function AssignEditorModal({ manuscript, onDone, onClose }) {
         <Field label="Editor">
           <select required value={editorId} onChange={(e) => setEditorId(e.target.value)} disabled={!members}>
             <option value="">{members ? "Select an editor…" : "Loading…"}</option>
-            {members?.map((m) => (
-              <option key={m.id} value={m.user_id} disabled={authorIds(manuscript).has(m.user_id)}>
-                {m.user.full_name} — {ROLE_LABELS[m.role]}{authorIds(manuscript).has(m.user_id) ? COI_SUFFIX : ""}
-              </option>
-            ))}
+            {members?.map((m) => {
+              const conflict = isManuscriptAuthor(manuscript, m.user);
+              return (
+                <option key={m.id} value={m.user_id} disabled={conflict}>
+                  {m.user.full_name} — {ROLE_LABELS[m.role]}{conflict ? COI_SUFFIX : ""}
+                </option>
+              );
+            })}
           </select>
         </Field>
         <div className="row end">
@@ -135,6 +139,7 @@ function AssignEditorModal({ manuscript, onDone, onClose }) {
 const BLOCKING_INVITATION = ["pending", "accepted", "completed"];
 
 function InviteReviewerModal({ manuscript, existing, onDone, onClose }) {
+  const currentUserId = useAuth()?.user?.id;
   // Chief and Handling Editors can list journal members; if that ever fails, fall back to typing an ID.
   const [canListMembers, setCanListMembers] = useState(true);
   const [reviewers, setReviewers] = useState(null);
@@ -175,15 +180,19 @@ function InviteReviewerModal({ manuscript, existing, onDone, onClose }) {
       <form onSubmit={go} className="stack">
         <ErrorAlert error={error} />
         {canListMembers ? (
-          <Field label="Reviewer" hint="Only users with the reviewer role in this journal are listed. Authors of this manuscript are blocked (conflict of interest).">
+          <Field label="Reviewer" hint="Only users with the reviewer role in this journal are listed. Authors, you yourself and the assigned editor are blocked (conflict of interest).">
             <select required value={reviewerId} onChange={(e) => setReviewerId(e.target.value)} disabled={!reviewers}>
               <option value="">{reviewers ? "Select a reviewer…" : "Loading…"}</option>
-              {reviewers?.map((m) => (
-                <option key={m.id} value={m.user_id} disabled={alreadyInvited.has(m.user_id) || authorIds(manuscript).has(m.user_id)}>
-                  {m.user.full_name}{m.user.affiliation ? ` (${m.user.affiliation})` : ""}
-                  {authorIds(manuscript).has(m.user_id) ? COI_SUFFIX : alreadyInvited.has(m.user_id) ? " — already invited" : ""}
-                </option>
-              ))}
+              {reviewers?.map((m) => {
+                const conflict = reviewerConflict(manuscript, m.user, currentUserId);
+                const invited = alreadyInvited.has(m.user_id);
+                return (
+                  <option key={m.id} value={m.user_id} disabled={invited || !!conflict}>
+                    {m.user.full_name}{m.user.affiliation ? ` (${m.user.affiliation})` : ""}
+                    {conflict ? ` — ${conflict}` : invited ? " — already invited" : ""}
+                  </option>
+                );
+              })}
             </select>
           </Field>
         ) : (
@@ -203,13 +212,50 @@ function InviteReviewerModal({ manuscript, existing, onDone, onClose }) {
   );
 }
 
-function DecisionModal({ manuscript, isChief, minReviewers, completedReviews, onDone, onClose }) {
+/**
+ * Plagiarism acceptance gate (mirrors the backend): when the journal requires a check, the latest
+ * report for the current version must exist and must not be high_similarity.
+ * Returns null (gate passes or not required), "missing", "high_similarity", or "unknown" while loading.
+ */
+function usePlagiarismGate(manuscript, required) {
+  const [state, setState] = useState(required ? "unknown" : null);
+  useEffect(() => {
+    if (!required) return setState(null);
+    let alive = true;
+    plagiarismApi
+      .listForManuscript(manuscript.id, { version_number: manuscript.current_version_number })
+      .then((reports) => {
+        if (!alive) return;
+        const latest = reports[0]; // newest first
+        setState(!latest ? "missing" : latest.status === "high_similarity" ? "high_similarity" : null);
+      })
+      // If the reports cannot be read, the backend still enforces the gate (409 handled below).
+      .catch(() => alive && setState(null));
+    return () => {
+      alive = false;
+    };
+  }, [manuscript.id, manuscript.current_version_number, required]);
+  return state;
+}
+
+const PLAGIARISM_GATE_TEXT = {
+  missing: (v) => `no plagiarism report exists for the current version (v${v}).`,
+  high_similarity: (v) => `the latest plagiarism report for v${v} shows high similarity.`,
+};
+
+function DecisionModal({ manuscript, isChief, minReviewers, completedReviews, requirePlagiarism, onDone, onClose }) {
   const [decision, setDecision] = useState("minor_revision");
   const [letter, setLetter] = useState("");
   const [override, setOverride] = useState("");
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  const gateFails = decision === "accept" && completedReviews < minReviewers;
+  // Set when the backend rejects an accept with 409 quality_gate_not_met (covers anything we could not check here).
+  const [serverGate, setServerGate] = useState(false);
+  const plagiarismGate = usePlagiarismGate(manuscript, requirePlagiarism);
+  const accepting = decision === "accept";
+  const reviewsShort = accepting && completedReviews < minReviewers;
+  const plagiarismFails = accepting && (plagiarismGate === "missing" || plagiarismGate === "high_similarity");
+  const gateFails = reviewsShort || plagiarismFails || (accepting && serverGate);
   const go = async (e) => {
     e.preventDefault();
     setBusy(true);
@@ -218,11 +264,12 @@ function DecisionModal({ manuscript, isChief, minReviewers, completedReviews, on
       await decisionsApi.issue(manuscript.id, {
         decision,
         decision_letter: letter,
-        override_reason: isChief && override.trim() ? override.trim() : null,
+        override_reason: isChief && gateFails && override.trim() ? override.trim() : null,
       });
       onDone();
       onClose();
     } catch (err) {
+      if (err.code === "quality_gate_not_met") setServerGate(true);
       setError(err);
     } finally {
       setBusy(false);
@@ -242,11 +289,17 @@ function DecisionModal({ manuscript, isChief, minReviewers, completedReviews, on
         </div>
         <p className="muted small">
           Completed reviews this round: <strong>{completedReviews}</strong> / minimum <strong>{minReviewers}</strong>
+          {requirePlagiarism && " · Plagiarism check required before acceptance"}
         </p>
         {gateFails && (
           <div className="alert alert-warn">
-            Quality gate not met: accepting requires at least {minReviewers} completed review(s).
-            {isChief ? " As Chief Editor you can override with a documented reason (audited)." : " Only the Chief Editor can override."}
+            Quality gate not met:
+            <ul>
+              {reviewsShort && <li>accepting requires at least {minReviewers} completed review(s).</li>}
+              {plagiarismFails && <li>{PLAGIARISM_GATE_TEXT[plagiarismGate](manuscript.current_version_number)}</li>}
+              {!reviewsShort && !plagiarismFails && <li>see the details above.</li>}
+            </ul>
+            {isChief ? "As Chief Editor you can override with a documented reason (audited)." : "Only the Chief Editor can override."}
           </div>
         )}
         <Field label="Decision letter to author">
@@ -345,7 +398,7 @@ export default function ManuscriptActions({ manuscript: m, journal, viewer, invi
       )}
       {modal === "invite" && <InviteReviewerModal manuscript={m} existing={invitations || []} onDone={onChange} onClose={close} />}
       {modal === "decision" && (
-        <DecisionModal manuscript={m} isChief={isChief} minReviewers={minReviewers} completedReviews={completedThisRound} onDone={onChange} onClose={close} />
+        <DecisionModal manuscript={m} isChief={isChief} minReviewers={minReviewers} completedReviews={completedThisRound} requirePlagiarism={!!journal?.workflow_config.require_plagiarism_check} onDone={onChange} onClose={close} />
       )}
     </>
   );

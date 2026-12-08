@@ -21,17 +21,18 @@ export default function EditorialQueue() {
   const { data, loading, error } = useAsync(async () => {
     const [journal, queue] = await Promise.all([
       journalsApi.get(journalId),
-      journalsApi.manuscripts(journalId, { page, page_size: 20, status }),
+      // unassigned_only is filtered by the backend, so paging and the total stay correct.
+      journalsApi.manuscripts(journalId, { page, page_size: 20, status, ...(unassignedOnly ? { unassigned_only: true } : {}) }),
     ]);
     return { journal, queue };
-  }, [journalId, page, status]);
+  }, [journalId, page, status, unassignedOnly]);
 
   if (loading && !data) return <Loading />;
   if (error) return <ErrorAlert error={error} />;
   const { journal, queue } = data;
   const wf = journal.workflow_config;
   const slaFor = (s) => ({ submitted: wf.desk_review_sla_days, desk_review: wf.desk_review_sla_days, under_review: wf.review_sla_days, revision_requested: wf.revision_sla_days }[s]);
-  const items = unassignedOnly ? queue.items.filter((m) => !m.assigned_editor_id) : queue.items;
+  const items = queue.items;
 
   return (
     <div className="page">
@@ -52,7 +53,7 @@ export default function EditorialQueue() {
         </select>
         {isChiefOf(journal.id) && (
           <label className="checkbox">
-            <input type="checkbox" checked={unassignedOnly} onChange={(e) => setUnassignedOnly(e.target.checked)} /> Unassigned only (this page)
+            <input type="checkbox" checked={unassignedOnly} onChange={(e) => { setUnassignedOnly(e.target.checked); setPage(1); }} /> Unassigned only
           </label>
         )}
       </div>
@@ -76,7 +77,7 @@ export default function EditorialQueue() {
                     <td><Link to={`/manuscripts/${m.id}`}>{m.title}</Link></td>
                     <td><StatusBadge status={m.status} /></td>
                     <td>{m.current_review_round || "—"}</td>
-                    <td>{m.assigned_editor_id ? `#${m.assigned_editor_id}` : <span className="text-warn">Unassigned</span>}</td>
+                    <td>{m.assigned_editor_id ? m.assigned_editor_name || `User #${m.assigned_editor_id}` : <span className="text-warn">Unassigned</span>}</td>
                     <td>{formatDate(m.submitted_at, false)}</td>
                     <td className={late ? "text-danger" : ""}>{days}{sla ? ` / ${sla}` : ""}{late && " ⚠"}</td>
                   </tr>
