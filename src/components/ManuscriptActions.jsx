@@ -4,6 +4,7 @@ import { decisionsApi, fetchAll, journalsApi, manuscriptsApi, plagiarismApi, rev
 import { useAuth } from "../auth/AuthContext";
 import { ErrorAlert, Field, Modal, RECOMMENDATION_LABELS, ROLE_LABELS } from "./ui";
 import { isManuscriptAuthor, reviewerConflict } from "./coi";
+import { CandidateDetails, CandidateSelect, buildCandidates } from "./candidates";
 
 /* Generic modal: optional textarea + confirm. */
 function ConfirmModal({ title, description, textLabel, textRequired, confirmLabel, danger, onConfirm, onClose }) {
@@ -82,20 +83,35 @@ function UploadModal({ manuscript, revision, onDone, onClose }) {
   );
 }
 
-// Authors and co-authors (by user ID or email) are rejected by the backend as editor or reviewer (409, conflict of interest).
-const COI_SUFFIX = " — author (conflict of interest)";
+// Recommendations are optional: if they cannot be loaded (e.g. 403), the plain member list is used.
+const optionalList = (p) => p.catch(() => null);
 
 function AssignEditorModal({ manuscript, onDone, onClose }) {
-  const [members, setMembers] = useState(null);
-  const [editorId, setEditorId] = useState(manuscript.assigned_editor_id || "");
+  const [candidates, setCandidates] = useState(null);
+  const [editorId, setEditorId] = useState(manuscript.assigned_editor_id ? String(manuscript.assigned_editor_id) : "");
+  const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    fetchAll((p) => journalsApi.members(manuscript.journal_id, p))
-      // The backend rejects deactivated users (400), so they are not offered.
-      .then((all) => setMembers(all.filter((m) => m.user.is_active && (m.role === "handling_editor" || m.role === "chief_editor"))))
+    Promise.all([
+      optionalList(manuscriptsApi.recommendedEditors(manuscript.id, { include_conflicted: true })),
+      fetchAll((p) => journalsApi.members(manuscript.journal_id, p)),
+    ])
+      .then(([recommendations, all]) => {
+        // The backend rejects deactivated users (400), so they are not offered.
+        const members = all.filter((m) => m.user.is_active && (m.role === "handling_editor" || m.role === "chief_editor"));
+        const active = new Set(members.map((m) => m.user_id));
+        setCandidates(
+          buildCandidates({
+            recommendations: recommendations?.filter((r) => active.has(r.user_id)) ?? null,
+            members,
+            hardConflict: (u) => (isManuscriptAuthor(manuscript, u) ? "author (conflict of interest)" : null),
+          })
+        );
+      })
       .catch(setError);
-  }, [manuscript.journal_id]);
+  }, [manuscript]);
+  const selected = candidates?.find((c) => String(c.user_id) === editorId);
   const go = async (e) => {
     e.preventDefault();
     setBusy(true);
@@ -110,26 +126,25 @@ function AssignEditorModal({ manuscript, onDone, onClose }) {
       setBusy(false);
     }
   };
+  const needsConfirm = selected?.warnings.length > 0;
   return (
     <Modal title="Assign handling editor" onClose={onClose}>
       <form onSubmit={go} className="stack">
         <ErrorAlert error={error} />
-        <Field label="Editor">
-          <select required value={editorId} onChange={(e) => setEditorId(e.target.value)} disabled={!members}>
-            <option value="">{members ? "Select an editor…" : "Loading…"}</option>
-            {members?.map((m) => {
-              const conflict = isManuscriptAuthor(manuscript, m.user);
-              return (
-                <option key={m.id} value={m.user_id} disabled={conflict}>
-                  {m.user.full_name} — {ROLE_LABELS[m.role]}{conflict ? COI_SUFFIX : ""}
-                </option>
-              );
-            })}
-          </select>
+        <Field label="Editor" hint="Ranked by topic match and workload. Authors of this manuscript are blocked (conflict of interest).">
+          <CandidateSelect
+            candidates={candidates}
+            value={editorId}
+            onChange={(v) => { setEditorId(v); setConfirmed(false); }}
+            placeholder="Select an editor…"
+            ariaLabel="Editor"
+            extraLabel={(c) => (c.role ? ROLE_LABELS[c.role] : null)}
+          />
         </Field>
+        <CandidateDetails candidate={selected} confirmed={confirmed} onConfirm={setConfirmed} noun="editor" />
         <div className="row end">
           <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" disabled={busy || !editorId}>{busy ? "Assigning…" : "Assign"}</button>
+          <button className="btn btn-primary" disabled={busy || !editorId || (needsConfirm && !confirmed)}>{busy ? "Assigning…" : "Assign"}</button>
         </div>
       </form>
     </Modal>
@@ -140,24 +155,47 @@ const BLOCKING_INVITATION = ["pending", "accepted", "completed"];
 
 function InviteReviewerModal({ manuscript, existing, onDone, onClose }) {
   const currentUserId = useAuth()?.user?.id;
-  // Chief and Handling Editors can list journal members; if that ever fails, fall back to typing an ID.
-  const [canListMembers, setCanListMembers] = useState(true);
-  const [reviewers, setReviewers] = useState(null);
+  // If neither the recommendations nor the member list can be loaded, fall back to typing an ID.
+  const [manualId, setManualId] = useState(false);
+  const [candidates, setCandidates] = useState(null);
   const [reviewerId, setReviewerId] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
   const [dueAt, setDueAt] = useState("");
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    fetchAll((p) => journalsApi.members(manuscript.journal_id, { ...p, role: "reviewer" }))
-      .then((all) => setReviewers(all.filter((m) => m.user.is_active)))
-      .catch((e) => (e.status === 403 ? setCanListMembers(false) : setError(e)));
-  }, [manuscript.journal_id]);
+    let membersError = null;
+    Promise.all([
+      optionalList(manuscriptsApi.recommendedReviewers(manuscript.id, { include_conflicted: true })),
+      fetchAll((p) => journalsApi.members(manuscript.journal_id, { ...p, role: "reviewer" })).catch((e) => {
+        membersError = e;
+        return null;
+      }),
+    ]).then(([recommendations, all]) => {
+      if (!recommendations && !all) {
+        if (membersError?.status === 403) setManualId(true);
+        else setError(membersError);
+        return;
+      }
+      const members = all ? all.filter((m) => m.user.is_active) : null;
+      const active = members ? new Set(members.map((m) => m.user_id)) : null;
+      setCandidates(
+        buildCandidates({
+          recommendations: recommendations && active ? recommendations.filter((r) => active.has(r.user_id)) : recommendations,
+          members,
+          hardConflict: (u) => reviewerConflict(manuscript, u, currentUserId),
+        })
+      );
+    });
+  }, [manuscript, currentUserId]);
   // Only open or finished invitations block a re-invite; declined or expired ones can be re-sent (backend rule).
   const alreadyInvited = new Set(
     existing
       .filter((i) => i.review_round === manuscript.current_review_round && BLOCKING_INVITATION.includes(i.status))
       .map((i) => i.reviewer_id)
   );
+  const selected = candidates?.find((c) => String(c.user_id) === reviewerId);
+  const needsConfirm = selected?.warnings.length > 0;
   const go = async (e) => {
     e.preventDefault();
     setBusy(true);
@@ -179,33 +217,32 @@ function InviteReviewerModal({ manuscript, existing, onDone, onClose }) {
     <Modal title={`Invite reviewer — round ${manuscript.current_review_round}`} onClose={onClose}>
       <form onSubmit={go} className="stack">
         <ErrorAlert error={error} />
-        {canListMembers ? (
-          <Field label="Reviewer" hint="Only users with the reviewer role in this journal are listed. Authors, you yourself and the assigned editor are blocked (conflict of interest).">
-            <select required value={reviewerId} onChange={(e) => setReviewerId(e.target.value)} disabled={!reviewers}>
-              <option value="">{reviewers ? "Select a reviewer…" : "Loading…"}</option>
-              {reviewers?.map((m) => {
-                const conflict = reviewerConflict(manuscript, m.user, currentUserId);
-                const invited = alreadyInvited.has(m.user_id);
-                return (
-                  <option key={m.id} value={m.user_id} disabled={invited || !!conflict}>
-                    {m.user.full_name}{m.user.affiliation ? ` (${m.user.affiliation})` : ""}
-                    {conflict ? ` — ${conflict}` : invited ? " — already invited" : ""}
-                  </option>
-                );
-              })}
-            </select>
+        {!manualId ? (
+          <Field
+            label="Reviewer"
+            hint="Ranked by topic match and workload. Authors, you yourself and the assigned editor are blocked; shared affiliation or prior co-authorship is shown as a warning."
+          >
+            <CandidateSelect
+              candidates={candidates}
+              value={reviewerId}
+              onChange={(v) => { setReviewerId(v); setConfirmed(false); }}
+              placeholder="Select a reviewer…"
+              ariaLabel="Reviewer"
+              disabledReason={(c) => (alreadyInvited.has(c.user_id) ? "already invited" : null)}
+            />
           </Field>
         ) : (
           <Field label="Reviewer user ID" hint="The reviewer list could not be loaded for your account. Ask the Chief Editor for the reviewer's user ID.">
             <input type="number" min={1} required value={reviewerId} onChange={(e) => setReviewerId(e.target.value)} />
           </Field>
         )}
+        <CandidateDetails candidate={selected} confirmed={confirmed} onConfirm={setConfirmed} noun="reviewer" />
         <Field label="Due date (optional)" hint="Defaults to the journal's review SLA.">
           <input type="datetime-local" value={dueAt} onChange={(e) => setDueAt(e.target.value)} />
         </Field>
         <div className="row end">
           <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" disabled={busy || !reviewerId}>{busy ? "Sending…" : "Send invitation"}</button>
+          <button className="btn btn-primary" disabled={busy || !reviewerId || (needsConfirm && !confirmed)}>{busy ? "Sending…" : "Send invitation"}</button>
         </div>
       </form>
     </Modal>

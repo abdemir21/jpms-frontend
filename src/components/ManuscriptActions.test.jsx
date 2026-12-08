@@ -7,7 +7,13 @@ import { journalsApi } from "../api/endpoints";
 // Keep the real fetchAll helper; only the members request is replaced.
 vi.mock("../api/endpoints", async (importOriginal) => {
   const real = await importOriginal();
-  return { ...real, journalsApi: { ...real.journalsApi, members: vi.fn() } };
+  // Recommendations are unavailable by default, so these tests cover the member-list fallback.
+  const none = () => vi.fn().mockRejectedValue(Object.assign(new Error("Forbidden"), { status: 403 }));
+  return {
+    ...real,
+    journalsApi: { ...real.journalsApi, members: vi.fn() },
+    manuscriptsApi: { ...real.manuscriptsApi, recommendedReviewers: none(), recommendedEditors: none() },
+  };
 });
 
 const member = (id, user_id, role, full_name, is_active = true) => ({

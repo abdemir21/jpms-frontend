@@ -80,6 +80,10 @@ export const manuscriptsApi = {
   deskReject: (id, rationale) => request(`/manuscripts/${id}/desk-reject`, { method: "POST", body: { rationale } }),
   advanceToReview: (id, note) => request(`/manuscripts/${id}/advance-to-review`, { method: "POST", body: { note } }),
   resubmit: (id, note) => request(`/manuscripts/${id}/resubmit`, { method: "POST", body: { note } }),
+  /** Ranked candidates with score breakdown and COI flags; include_conflicted=true also returns flagged ones. */
+  recommendedReviewers: (id, params) => request(`/manuscripts/${id}/recommended-reviewers`, { params }),
+  /** Chief Editors / System Admins only. */
+  recommendedEditors: (id, params) => request(`/manuscripts/${id}/recommended-editors`, { params }),
 };
 
 export const reviewsApi = {

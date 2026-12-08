@@ -7,7 +7,7 @@ import { useRoleLabel } from "../components/Layout";
 import { isManuscriptAuthor, reviewerConflict } from "../components/coi";
 import EditorialQueue from "../pages/EditorialQueue";
 import ReviewInvitations from "../pages/ReviewInvitations";
-import { decisionsApi, journalsApi, plagiarismApi, reviewsApi } from "../api/endpoints";
+import { decisionsApi, journalsApi, manuscriptsApi, plagiarismApi, reviewsApi } from "../api/endpoints";
 
 vi.mock("../api/endpoints", async (importOriginal) => {
   const real = await importOriginal();
@@ -17,6 +17,7 @@ vi.mock("../api/endpoints", async (importOriginal) => {
     plagiarismApi: { ...real.plagiarismApi, listForManuscript: vi.fn() },
     decisionsApi: { ...real.decisionsApi, issue: vi.fn() },
     reviewsApi: { ...real.reviewsApi, myInvitations: vi.fn() },
+    manuscriptsApi: { ...real.manuscriptsApi, recommendedReviewers: vi.fn(), recommendedEditors: vi.fn() },
   };
 });
 
@@ -37,6 +38,9 @@ const resetAuth = () =>
 beforeEach(() => {
   vi.clearAllMocks();
   resetAuth();
+  const forbidden = Object.assign(new Error("Forbidden"), { status: 403 });
+  manuscriptsApi.recommendedReviewers.mockRejectedValue(forbidden);
+  manuscriptsApi.recommendedEditors.mockRejectedValue(forbidden);
 });
 
 const manuscript = (extra = {}) => ({
