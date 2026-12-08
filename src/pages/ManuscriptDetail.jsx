@@ -35,11 +35,16 @@ export default function ManuscriptDetail() {
   const [downloadError, setDownloadError] = useState(null);
   const [inviteError, setInviteError] = useState(null);
 
+  // A message passed with navigate(..., { state: { message } }) — also when the page navigates to itself
+  // (e.g. accepting the editor invitation from the banner), so this follows every navigation.
+  useEffect(() => {
+    setNotice(location.state?.message || null);
+  }, [location.key, location.state]);
+
   // Opening another manuscript (e.g. from a plagiarism match) starts on Overview again,
   // so a tab the viewer may not have on the new manuscript is never requested.
   useEffect(() => {
     setTab("overview");
-    setNotice(null);
     setDownloadError(null);
     setInviteError(null);
   }, [manuscriptId]);

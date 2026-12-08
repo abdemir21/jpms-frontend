@@ -149,6 +149,29 @@ describe("manuscript page for an invited editor ([FE] 34)", () => {
   });
 });
 
+describe("accepting from the manuscript page banner ([FE] 34)", () => {
+  it("shows the confirmation message on the same page after accepting", async () => {
+    manuscriptsApi.get.mockResolvedValue(manuscript());
+    manuscriptsApi.versions.mockRejectedValue(forbidden());
+    editorInvitationsApi.mine.mockResolvedValueOnce(page([invitation()])).mockResolvedValue(page([]));
+    editorInvitationsApi.respond.mockImplementation(async () => {
+      manuscriptsApi.get.mockResolvedValue(manuscript({ assigned_editor_id: 6, status: "desk_review" }));
+      manuscriptsApi.versions.mockResolvedValue([]);
+      return invitation({ status: "accepted" });
+    });
+    render(
+      <MemoryRouter initialEntries={["/manuscripts/2"]}>
+        <Routes>
+          <Route path="/manuscripts/:manuscriptId" element={<ManuscriptDetail />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Accept" }));
+    expect(await screen.findByText("You are now the Handling Editor of this manuscript.")).toBeInTheDocument();
+    await vi.waitFor(() => expect(screen.queryByText(/invited to handle this manuscript/)).not.toBeInTheDocument());
+  });
+});
+
 describe("editor invitations on the manuscript page ([FE] 35)", () => {
   beforeEach(() => {
     Object.assign(auth, { user: { id: 3, email: "chief@journal.org" }, isChiefOf: () => true });
