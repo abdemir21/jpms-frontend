@@ -168,7 +168,12 @@ export default function ManuscriptDetail() {
               <dt>Submitted</dt><dd>{formatDate(m.submitted_at)}</dd>
               <dt>In current stage since</dt><dd>{formatDate(m.stage_entered_at)}</dd>
               <dt>Decided</dt><dd>{formatDate(m.decided_at)}</dd>
-              {viewer.isEditor && (<><dt>Assigned editor ID</dt><dd>{m.assigned_editor_id ?? "Unassigned"}</dd></>)}
+              {viewer.isEditor && (
+                <>
+                  <dt>Assigned editor</dt>
+                  <dd>{m.assigned_editor_id ? (m.assigned_editor_name || `User #${m.assigned_editor_id}`) : "Unassigned"}</dd>
+                </>
+              )}
               {m.doi && (<><dt>DOI</dt><dd>{m.doi}</dd></>)}
             </dl>
           </Card>

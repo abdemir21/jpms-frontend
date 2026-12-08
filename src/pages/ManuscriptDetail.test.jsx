@@ -87,3 +87,18 @@ describe("editorial conflict of interest on the manuscript page", () => {
     expect(await screen.findByRole("button", { name: "Plagiarism" })).toBeInTheDocument();
   });
 });
+
+describe("assigned editor in the Details card", () => {
+  it("shows the editor's name, not the ID (SCRUM-85)", async () => {
+    manuscriptsApi.get.mockResolvedValue(manuscript({ assigned_editor_name: "Dr. Handling Editor" }));
+    renderPage();
+    expect(await screen.findByText("Dr. Handling Editor")).toBeInTheDocument();
+    expect(screen.queryByText(/Assigned editor ID/)).not.toBeInTheDocument();
+  });
+
+  it("shows Unassigned when there is no editor", async () => {
+    manuscriptsApi.get.mockResolvedValue(manuscript({ assigned_editor_id: null, assigned_editor_name: null }));
+    renderPage();
+    expect(await screen.findByText("Unassigned")).toBeInTheDocument();
+  });
+});

@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { authApi } from "../api/endpoints";
 import { ErrorAlert } from "../components/ui";
+import Icon from "../components/icons";
 import { AuthShell, IconInput } from "./Login";
 
 export default function Register() {
@@ -11,6 +12,7 @@ export default function Register() {
   const [form, setForm] = useState({ full_name: "", email: "", password: "", affiliation: "" });
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [showPw, setShowPw] = useState(false);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
   const submit = async (e) => {
@@ -42,7 +44,22 @@ export default function Register() {
       <form onSubmit={submit} className="stack">
         <IconInput icon="user" required value={form.full_name} onChange={set("full_name")} placeholder="Full name (e.g. Dr. Jane Doe)" aria-label="Full name" />
         <IconInput icon="mail" type="email" required value={form.email} onChange={set("email")} placeholder="Email" aria-label="Email" autoComplete="email" />
-        <IconInput icon="lock" type="password" required minLength={8} value={form.password} onChange={set("password")} placeholder="Password (min. 8 characters)" aria-label="Password" autoComplete="new-password" />
+        <IconInput
+          icon="lock"
+          type={showPw ? "text" : "password"}
+          required
+          minLength={8}
+          value={form.password}
+          onChange={set("password")}
+          placeholder="Password (min. 8 characters)"
+          aria-label="Password"
+          autoComplete="new-password"
+          trailing={
+            <button type="button" className="input-trailing" onClick={() => setShowPw((s) => !s)} aria-label={showPw ? "Hide password" : "Show password"}>
+              <Icon name={showPw ? "eyeOff" : "eye"} size={18} />
+            </button>
+          }
+        />
         <IconInput icon="book" value={form.affiliation} onChange={set("affiliation")} placeholder="Affiliation (optional)" aria-label="Affiliation" />
         <button className="btn btn-primary btn-block btn-lg" disabled={busy}>
           {busy ? "Creating account…" : "Create Account"}
