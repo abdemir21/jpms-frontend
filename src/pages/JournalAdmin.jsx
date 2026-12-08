@@ -163,9 +163,14 @@ function Members({ journalId }) {
 }
 
 /** Search active users by name, email or affiliation (GET /users/search, at least 2 characters). */
+const SEARCH_PAGE_SIZE = 8;
+
 function UserPicker({ selected, onSelect }) {
   const [q, setQ] = useState("");
   const [results, setResults] = useState(null);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(null);
 
   useEffect(() => {
@@ -177,15 +182,32 @@ function UserPicker({ selected, onSelect }) {
     // Small delay so we don't send a request on every keystroke.
     const t = setTimeout(() => {
       usersApi
-        .search({ q: term, page_size: 8 })
+        .search({ q: term, page: 1, page_size: SEARCH_PAGE_SIZE })
         .then((r) => {
           setResults(r.items);
+          setTotal(r.total);
+          setPage(1);
           setError(null);
         })
         .catch(setError);
     }, 250);
     return () => clearTimeout(t);
   }, [q]);
+
+  // Paged results: "Show more" appends the next page of the same search.
+  const showMore = async () => {
+    setLoadingMore(true);
+    try {
+      const r = await usersApi.search({ q: q.trim(), page: page + 1, page_size: SEARCH_PAGE_SIZE });
+      setResults((prev) => [...prev, ...r.items]);
+      setTotal(r.total);
+      setPage(page + 1);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   if (selected) {
     return (
@@ -217,6 +239,13 @@ function UserPicker({ selected, onSelect }) {
               </li>
             ))
           )}
+          {results.length > 0 && results.length < total && (
+            <li className="user-results-more">
+              <button type="button" className="link-btn small" onClick={showMore} disabled={loadingMore}>
+                {loadingMore ? "Loading…" : `Show more (${results.length} of ${total})`}
+              </button>
+            </li>
+          )}
         </ul>
       )}
     </div>
@@ -234,8 +263,10 @@ const EVENT_LABELS = {
   decision_issued: "Decision issued",
   revision_submitted: "Revision submitted",
   manuscript_withdrawn: "Manuscript withdrawn",
-  // Templates for Sprint 3–4 automation (invitations, reminders, publishing); the backend does not send these events yet.
+  // Sprint 3 automation events (editor invitations, plagiarism alerts, reminders); "manuscript_published" is not sent until publishing (Sprint 4).
   editor_invited: "Editor invited",
+  plagiarism_flagged: "Plagiarism flagged",
+  reviews_quorum_reached: "Required reviews completed",
   editor_reminder: "Editor reminder",
   reviewer_reminder: "Reviewer reminder",
   author_revision_reminder: "Revision reminder to author",
