@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
-import { decisionsApi, journalsApi, manuscriptsApi, reviewsApi } from "../api/endpoints";
+import { decisionsApi, editorInvitationsApi, journalsApi, manuscriptsApi, reviewsApi } from "../api/endpoints";
 import ManuscriptActions from "../components/ManuscriptActions";
 import PlagiarismPanel from "../components/PlagiarismPanel";
+import TechnicalChecksPanel from "../components/TechnicalChecksPanel";
+import { EditorInvitationCard, useEditorInvitationAnswer } from "./EditorInvitations";
 import { isManuscriptAuthor } from "../components/coi";
 import {
   ANONYMITY_LABELS,
@@ -13,6 +15,7 @@ import {
   Loading,
   RECOMMENDATION_LABELS,
   StatusBadge,
+  SuccessAlert,
   formatBytes,
   formatDate,
   humanize,
@@ -25,7 +28,9 @@ const optional = (p) => p.catch((e) => (e.status === 403 || e.status === 404 ? n
 
 export default function ManuscriptDetail() {
   const { manuscriptId } = useParams();
-  const { user, isAdmin, isChiefOf } = useAuth();
+  const { user, isAdmin, isChiefOf, isEditorOf } = useAuth();
+  const location = useLocation();
+  const [notice, setNotice] = useState(location.state?.message || null);
   const [selectedTab, setTab] = useState("overview");
   const [downloadError, setDownloadError] = useState(null);
   const [inviteError, setInviteError] = useState(null);
@@ -34,6 +39,7 @@ export default function ManuscriptDetail() {
   // so a tab the viewer may not have on the new manuscript is never requested.
   useEffect(() => {
     setTab("overview");
+    setNotice(null);
     setDownloadError(null);
     setInviteError(null);
   }, [manuscriptId]);
@@ -45,21 +51,39 @@ export default function ManuscriptDetail() {
     const conflicted = !isAdmin && isManuscriptAuthor(m, user);
     const isChief = isChiefOf(m.journal_id) && !conflicted;
     const isEditor = isChief || (m.assigned_editor_id === user.id && !conflicted);
-    const [journal, versions, history, reviews, decisions, invitations] = await Promise.all([
+    // An editor with a pending editor invitation gets a read-only preview (no PDF until accepted).
+    const mayBeInvited = !isOwner && !isEditor && !isAdmin && !!isEditorOf?.(m.journal_id);
+    const [journal, versions, history, reviews, decisions, invitations, editorInvitations, myPending] = await Promise.all([
       journalsApi.get(m.journal_id),
-      manuscriptsApi.versions(m.id),
+      optional(manuscriptsApi.versions(m.id)),
       optional(manuscriptsApi.statusHistory(m.id)),
       optional(reviewsApi.reviewsFor(m.id)),
       isOwner || isEditor ? optional(decisionsApi.list(m.id)) : Promise.resolve(null),
       isEditor ? optional(reviewsApi.invitationsFor(m.id)) : Promise.resolve(null),
+      isChief ? optional(editorInvitationsApi.forManuscript(m.id)) : Promise.resolve(null),
+      mayBeInvited ? optional(editorInvitationsApi.mine({ status: "pending", page_size: 100 })) : Promise.resolve(null),
     ]);
-    return { m, journal, versions, history, reviews, decisions, invitations, viewer: { isChief, isEditor, isOwner, conflicted, isReviewer: !isOwner && !isEditor && !conflicted } };
+    const pendingInvite = myPending?.items.find((i) => i.manuscript_id === m.id) || null;
+    return {
+      m,
+      journal,
+      versions: versions || [],
+      versionsHidden: versions === null,
+      history,
+      reviews,
+      decisions,
+      invitations,
+      editorInvitations,
+      pendingInvite,
+      viewer: { isChief, isEditor, isOwner, conflicted, invitedEditor: !!pendingInvite, isReviewer: !isOwner && !isEditor && !conflicted && !pendingInvite },
+    };
   }, [manuscriptId, user.id]);
+  const answer = useEditorInvitationAnswer(reload);
 
   if (loading && !data) return <Loading />;
   if (error) return <ErrorAlert error={error} />;
 
-  const { m, journal, versions, history, reviews, decisions, invitations, viewer } = data;
+  const { m, journal, versions, versionsHidden, history, reviews, decisions, invitations, editorInvitations, pendingInvite, viewer } = data;
   const masked = viewer.isReviewer && m.submitter_id === null;
   const terminal = ["rejected", "withdrawn"].includes(m.status);
   const stepIdx = PIPELINE.indexOf(m.status);
@@ -68,7 +92,9 @@ export default function ManuscriptDetail() {
     ["overview", "Overview"],
     ["files", `Files (${versions.length})`],
     reviews && ["reviews", `Reviews (${reviews.length})`],
+    (viewer.isEditor || viewer.isOwner || viewer.invitedEditor) && m.status !== "draft" && ["technical", "Technical check"],
     invitations && ["invitations", `Invitations (${invitations.length})`],
+    editorInvitations && ["editor-invitations", `Editor invitations (${editorInvitations.length})`],
     decisions && ["decisions", `Decisions (${decisions.length})`],
     viewer.isEditor && ["plagiarism", "Plagiarism"],
     history && ["history", "History"],
@@ -141,7 +167,20 @@ export default function ManuscriptDetail() {
         </div>
       )}
 
-      <ManuscriptActions manuscript={m} journal={journal} viewer={viewer} invitations={invitations} reviews={reviews} onChange={reload} />
+      <SuccessAlert message={notice} onClose={() => setNotice(null)} />
+
+      {pendingInvite && (
+        <div className="stack-sm">
+          <div className="alert alert-info">
+            You have been invited to handle this manuscript as Handling Editor. This is a read-only preview; the PDF and editorial actions become available after you accept.
+          </div>
+          <ErrorAlert error={answer.error} onClose={answer.clearError} />
+          <EditorInvitationCard inv={pendingInvite} onAccept={answer.accept} onDecline={answer.decline} busy={answer.busy} />
+          {answer.modal}
+        </div>
+      )}
+
+      <ManuscriptActions manuscript={m} journal={journal} viewer={viewer} invitations={invitations} reviews={reviews} editorInvitations={editorInvitations} onChange={reload} />
 
       <nav className="tabs">
         {tabs.map(([k, label]) => (
@@ -194,7 +233,9 @@ export default function ManuscriptDetail() {
       {tab === "files" && (
         <Card title="Version history">
           <ErrorAlert error={downloadError} onClose={() => setDownloadError(null)} />
-          {versions.length === 0 ? (
+          {versionsHidden ? (
+            <Empty>{viewer.invitedEditor ? "The PDF becomes available after you accept the editor invitation." : "You do not have access to the PDF versions."}</Empty>
+          ) : versions.length === 0 ? (
             <Empty>No PDF uploaded yet.</Empty>
           ) : (
             <div className="stack">
@@ -277,6 +318,12 @@ export default function ManuscriptDetail() {
 
       {tab === "plagiarism" && <PlagiarismPanel manuscript={m} journal={journal} />}
 
+      {tab === "technical" && <TechnicalChecksPanel manuscript={m} journal={journal} />}
+
+      {tab === "editor-invitations" && (
+        <EditorInvitationsTab invitations={editorInvitations} onChange={reload} />
+      )}
+
       {tab === "history" && (
         <Card title="Status audit trail">
           <ol className="timeline">
@@ -345,5 +392,48 @@ function ReviewsPanel({ reviews, viewer }) {
         </Card>
       ))}
     </div>
+  );
+}
+
+/* [FE] 35: editor invitation history for Chief Editors, with Cancel for pending ones. */
+function EditorInvitationsTab({ invitations, onChange }) {
+  const [error, setError] = useState(null);
+  const cancel = async (inv) => {
+    if (!window.confirm(`Cancel the editor invitation for ${inv.editor_name || `user #${inv.editor_id}`}?`)) return;
+    setError(null);
+    try {
+      await editorInvitationsApi.cancel(inv.id);
+      onChange();
+    } catch (e) {
+      setError(e);
+    }
+  };
+  return (
+    <Card title="Handling Editor invitations">
+      <ErrorAlert error={error} onClose={() => setError(null)} />
+      {invitations.length === 0 ? (
+        <Empty>No editor invitations yet. New submissions are offered to a suitable editor automatically, or use "Invite editor".</Empty>
+      ) : (
+        <table className="table">
+          <thead>
+            <tr><th>Editor</th><th>Status</th><th>Sent</th><th>Answer by</th><th>Note</th><th /></tr>
+          </thead>
+          <tbody>
+            {invitations.map((inv) => (
+              <tr key={inv.id}>
+                <td>{inv.editor_name || `User #${inv.editor_id}`}<div className="muted small">{inv.editor_email}</div></td>
+                <td><StatusBadge status={inv.status} /></td>
+                <td>{formatDate(inv.created_at)}<div className="muted small">{inv.is_automated ? "Automatic" : "Manual"}</div></td>
+                <td>{formatDate(inv.due_at)}</td>
+                <td className="small">{inv.decline_reason || (inv.responded_at ? `Answered ${formatDate(inv.responded_at)}` : "—")}</td>
+                <td className="right">
+                  {inv.status === "pending" && <button className="btn btn-small btn-danger-ghost" onClick={() => cancel(inv)}>Cancel</button>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Card>
   );
 }

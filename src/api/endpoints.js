@@ -57,6 +57,13 @@ export const journalsApi = {
   manuscripts: (id, params) => request(`/journals/${id}/manuscripts`, { params }),
   emailTemplates: (id) => request(`/journals/${id}/email-templates`),
   updateEmailTemplate: (id, eventType, data) => request(`/journals/${id}/email-templates/${eventType}`, { method: "PUT", body: data }),
+  /** SLA delays: { journal_id, total_warnings, total_overdue, items }; severity = warning | overdue. */
+  workflowDelays: (id, params) => request(`/journals/${id}/workflow-delays`, { params }),
+};
+
+export const automationApi = {
+  /** Chief Editor (own journal_id) or System Admin: reminders, invitation expiry and reassignment. */
+  runSweep: (params) => request("/admin/automation/run-sweep", { method: "POST", params }),
 };
 
 export const manuscriptsApi = {
@@ -82,6 +89,8 @@ export const manuscriptsApi = {
   resubmit: (id, note) => request(`/manuscripts/${id}/resubmit`, { method: "POST", body: { note } }),
   /** Ranked candidates with score breakdown and COI flags; include_conflicted=true also returns flagged ones. */
   recommendedReviewers: (id, params) => request(`/manuscripts/${id}/recommended-reviewers`, { params }),
+  /** Automated technical check reports, newest first (author, editors, or an editor with a pending invitation). */
+  technicalChecks: (id, params) => request(`/manuscripts/${id}/technical-checks`, { params }),
   /** Chief Editors / System Admins only. */
   recommendedEditors: (id, params) => request(`/manuscripts/${id}/recommended-editors`, { params }),
 };
@@ -97,6 +106,17 @@ export const reviewsApi = {
   submitReview: (id, data) => request(`/review-invitations/${id}/review`, { method: "POST", body: data }),
   /** Editors: cancel a pending invitation, or an accepted one whose review is not submitted yet. */
   cancel: (id) => request(`/review-invitations/${id}/cancel`, { method: "POST" }),
+};
+
+export const editorInvitationsApi = {
+  /** The signed-in Handling Editor's invitations (paginated), each with a read-only manuscript preview. */
+  mine: (params) => request("/editor-invitations/me", { params }),
+  /** Chief Editors / System Admins: invitation history of one manuscript. */
+  forManuscript: (manuscriptId) => request(`/manuscripts/${manuscriptId}/editor-invitations`),
+  create: (manuscriptId, data) => request(`/manuscripts/${manuscriptId}/editor-invitations`, { method: "POST", body: data }),
+  /** data: { action: "accept" | "decline", decline_reason? } */
+  respond: (id, data) => request(`/editor-invitations/${id}/respond`, { method: "POST", body: data }),
+  cancel: (id) => request(`/editor-invitations/${id}/cancel`, { method: "POST" }),
 };
 
 export const decisionsApi = {

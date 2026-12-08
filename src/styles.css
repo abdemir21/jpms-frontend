@@ -196,6 +196,10 @@ textarea { resize: vertical; }
 .badge-clean { background: var(--success-soft); color: var(--success); }
 .badge-flagged { background: var(--warn-soft); color: var(--warn); }
 .badge-high_similarity { background: var(--danger-soft); color: var(--danger); }
+.badge-passed { background: var(--success-soft); color: var(--success); }
+.badge-failed { background: var(--danger-soft); color: var(--danger); }
+.invitation-card .card-body p { margin: 0; }
+.keyword-list { display: flex; flex-wrap: wrap; gap: 6px; }
 .badge-rec-accept { background: var(--success-soft); color: var(--success); }
 .badge-rec-minor_revision { background: var(--info-soft); color: #175cd3; }
 .badge-rec-major_revision { background: var(--warn-soft); color: var(--warn); }
@@ -505,3 +509,10 @@ textarea { resize: vertical; }
 
 /* Pages shown inside the public frame (e.g. a journal page for visitors) use its spacing. */
 .public-main > .page { max-width: none; margin: 0; padding: 0; }
+
+/* technical check results */
+.check-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.check-list li { display: flex; gap: 10px; align-items: flex-start; }
+.check-mark { font-weight: 700; width: 18px; text-align: center; }
+.check-list li.ok .check-mark { color: var(--success); }
+.check-list li.fail .check-mark { color: var(--danger); }

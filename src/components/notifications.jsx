@@ -12,6 +12,8 @@ import Icon from "./icons";
  */
 export async function notificationTarget(n, userId) {
   if (n.entity_type === "manuscript" && n.entity_id) return `/manuscripts/${n.entity_id}`;
+  if (n.entity_type === "editor_invitation") return "/editor-invitations";
+  if (n.entity_type === "plagiarism_report" && n.entity_id) return null; // shown on the manuscript's Plagiarism tab
   if (n.entity_type === "review_invitation" && n.entity_id) {
     try {
       const inv = await reviewsApi.getInvitation(n.entity_id);

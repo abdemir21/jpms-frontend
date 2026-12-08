@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import ManuscriptDetail from "./ManuscriptDetail";
-import { decisionsApi, journalsApi, manuscriptsApi, reviewsApi } from "../api/endpoints";
+import { decisionsApi, editorInvitationsApi, journalsApi, manuscriptsApi, reviewsApi } from "../api/endpoints";
 
 vi.mock("../api/endpoints", async (importOriginal) => {
   const real = await importOriginal();
@@ -12,6 +12,7 @@ vi.mock("../api/endpoints", async (importOriginal) => {
     journalsApi: { ...real.journalsApi, get: vi.fn() },
     reviewsApi: { ...real.reviewsApi, reviewsFor: vi.fn(), invitationsFor: vi.fn() },
     decisionsApi: { ...real.decisionsApi, list: vi.fn() },
+    editorInvitationsApi: { ...real.editorInvitationsApi, forManuscript: vi.fn(), mine: vi.fn() },
   };
 });
 
@@ -53,6 +54,8 @@ beforeEach(() => {
   reviewsApi.reviewsFor.mockResolvedValue([]);
   reviewsApi.invitationsFor.mockResolvedValue([]);
   decisionsApi.list.mockResolvedValue([]);
+  editorInvitationsApi.forManuscript.mockResolvedValue([]);
+  editorInvitationsApi.mine.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 100 });
 });
 
 describe("editorial conflict of interest on the manuscript page", () => {

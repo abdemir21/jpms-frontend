@@ -90,7 +90,9 @@ GitHub Actions (`.github/workflows/ci.yml`) runs `npm ci`, `npm test` and `npm r
 | `/dashboard` | Role-aware dashboard: the author view, or the editor view for editors and admins |
 | `/journals`, `/journals/:id` | Journal directory and journal pages (public, no login needed) |
 | `/notifications` | All notifications, with an unread filter and "mark all as read" |
-| `/manuscripts/:id` | Manuscript page; editors also get the **Plagiarism** tab and can cancel open review invitations |
+| `/manuscripts/:id` | Manuscript page; editors also get the **Plagiarism**, **Technical check** and (Chief Editor) **Editor invitations** tabs |
+| `/editor-invitations` | Handling Editor: invitations to handle new submissions (preview, accept, decline); badge in the sidebar |
+| `/editorial/:id` | Editorial queue with the **Workflow delays** panel (Chief Editor: "Run sweep now") |
 | `/journal-admin/:id` | Chief Editor: workflow policy, editorial team (add members by searching users), email templates |
 | `/admin/journals` | System Admin: all journals with an Active / Inactive filter; deactivate or reactivate |
 | `/admin/email-logs` | System Admin: log of every notification email |
@@ -141,6 +143,15 @@ actions are hidden (System Admins excepted). The backend enforces the same rule.
 | Email templates and log | `GET/PUT /journals/{id}/email-templates`, `GET /admin/email-logs` |
 | Plagiarism screening | `POST /manuscripts/{id}/versions/{v}/plagiarism-checks`, `GET /manuscripts/{id}/plagiarism-reports` |
 
-Not available yet (waiting for the backend): the original PDF file name on download needs the CORS
-`Content-Disposition` change (until then the uploaded file name is used), and publishing / DOI / volumes
-are planned for Week 3.
+## Sprint 3 backend features used by the frontend
+
+| Feature | Endpoints | Where |
+| --- | --- | --- |
+| Recommended reviewers / editors with COI flags | `GET /manuscripts/{id}/recommended-reviewers?include_conflicted=true`, `.../recommended-editors?include_conflicted=true` | Invite reviewer, Assign editor, Invite editor dialogs: ranked by match; shared affiliation / prior co-authorship shown as a warning that needs a confirmation; authors, yourself and the assigned editor are blocked |
+| Editor invitations | `GET /editor-invitations/me`, `POST /editor-invitations/{id}/respond`, `GET/POST /manuscripts/{id}/editor-invitations`, `POST /editor-invitations/{id}/cancel` | `/editor-invitations`, banner on the manuscript page for an invited editor (read-only preview, PDF after accepting), Chief Editor tab + "Invite editor" |
+| Automated technical check | `GET /manuscripts/{id}/technical-checks` | Technical check tab (six rules, gate message if the journal requires a pass) |
+| SLA delays and sweep | `GET /journals/{id}/workflow-delays?severity=`, `POST /admin/automation/run-sweep?journal_id=` | Workflow delays panel in the editorial queue |
+| Names instead of IDs | `assigned_editor_name`, `changed_by_name`, `unassigned_only=true`, `manuscript_status` on review invitations | Queue, Details, History, review invitations |
+
+Planned next: PDF metadata extraction and journal recommendation in the submission form, ORCID lookup and
+quotas in the profile, automation settings in the workflow policy.

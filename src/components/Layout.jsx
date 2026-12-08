@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
-import { reviewsApi } from "../api/endpoints";
+import { editorInvitationsApi, reviewsApi } from "../api/endpoints";
+import { EDITOR_INVITATIONS_CHANGED } from "../pages/EditorInvitations";
 import { ROLE_LABELS } from "./ui";
 import Icon, { Wave } from "./icons";
 import { NotificationBell } from "./notifications";
@@ -41,6 +42,7 @@ export default function Layout({ children }) {
   const [sideOpen, setSideOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [pending, setPending] = useState(0);
+  const [editorPending, setEditorPending] = useState(0);
   const menuRef = useRef(null);
 
   useEffect(() => {
@@ -54,6 +56,20 @@ export default function Layout({ children }) {
       .then((r) => setPending(r.total))
       .catch(() => setPending(0));
   }, [location.pathname]);
+
+  // Pending editor invitations for anyone with an editorial role ([FE] 34).
+  const hasEditorRole = editorJournals.length > 0 && !isAdmin;
+  useEffect(() => {
+    if (!hasEditorRole) return setEditorPending(0);
+    const load = () =>
+      editorInvitationsApi
+        .mine({ status: "pending", page_size: 1 })
+        .then((r) => setEditorPending(r.total))
+        .catch(() => setEditorPending(0));
+    load();
+    window.addEventListener(EDITOR_INVITATIONS_CHANGED, load);
+    return () => window.removeEventListener(EDITOR_INVITATIONS_CHANGED, load);
+  }, [location.pathname, hasEditorRole]);
 
   useEffect(() => {
     const close = (e) => menuRef.current && !menuRef.current.contains(e.target) && setMenuOpen(false);
@@ -83,6 +99,7 @@ export default function Layout({ children }) {
           {editorJournals.length > 0 && (
             <>
               <div className="nav-section">Submissions</div>
+              {!isAdmin && <NavItem to="/editor-invitations" icon="mail" tag={editorPending > 0 ? editorPending : null}>Editor invitations</NavItem>}
               {editorJournals.map((j) => (
                 <NavItem key={j.id} to={`/editorial/${j.id}`} icon="inbox" tag={roleIn(j.id) === "chief_editor" ? "Chief" : null}>
                   {j.title}

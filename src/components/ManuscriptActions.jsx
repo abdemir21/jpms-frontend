@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { decisionsApi, fetchAll, journalsApi, manuscriptsApi, plagiarismApi, reviewsApi } from "../api/endpoints";
+import { decisionsApi, editorInvitationsApi, fetchAll, journalsApi, manuscriptsApi, plagiarismApi, reviewsApi } from "../api/endpoints";
 import { useAuth } from "../auth/AuthContext";
 import { ErrorAlert, Field, Modal, RECOMMENDATION_LABELS, ROLE_LABELS } from "./ui";
 import { isManuscriptAuthor, reviewerConflict } from "./coi";
@@ -86,9 +86,15 @@ function UploadModal({ manuscript, revision, onDone, onClose }) {
 // Recommendations are optional: if they cannot be loaded (e.g. 403), the plain member list is used.
 const optionalList = (p) => p.catch(() => null);
 
-function AssignEditorModal({ manuscript, onDone, onClose }) {
+/**
+ * mode "assign": assign directly (POST /assign-editor).
+ * mode "invite": send an editor invitation the editor accepts or declines ([FE] 35, backend 10b).
+ */
+function AssignEditorModal({ manuscript, mode = "assign", pendingEditorIds = [], onDone, onClose }) {
+  const inviting = mode === "invite";
   const [candidates, setCandidates] = useState(null);
-  const [editorId, setEditorId] = useState(manuscript.assigned_editor_id ? String(manuscript.assigned_editor_id) : "");
+  const [editorId, setEditorId] = useState(!inviting && manuscript.assigned_editor_id ? String(manuscript.assigned_editor_id) : "");
+  const [dueAt, setDueAt] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -117,7 +123,11 @@ function AssignEditorModal({ manuscript, onDone, onClose }) {
     setBusy(true);
     setError(null);
     try {
-      await manuscriptsApi.assignEditor(manuscript.id, Number(editorId));
+      if (inviting) {
+        await editorInvitationsApi.create(manuscript.id, { editor_id: Number(editorId), due_at: dueAt ? new Date(dueAt).toISOString() : null });
+      } else {
+        await manuscriptsApi.assignEditor(manuscript.id, Number(editorId));
+      }
       onDone();
       onClose();
     } catch (err) {
@@ -128,7 +138,7 @@ function AssignEditorModal({ manuscript, onDone, onClose }) {
   };
   const needsConfirm = selected?.warnings.length > 0;
   return (
-    <Modal title="Assign handling editor" onClose={onClose}>
+    <Modal title={inviting ? "Invite handling editor" : "Assign handling editor"} onClose={onClose}>
       <form onSubmit={go} className="stack">
         <ErrorAlert error={error} />
         <Field label="Editor" hint="Ranked by topic match and workload. Authors of this manuscript are blocked (conflict of interest).">
@@ -139,12 +149,22 @@ function AssignEditorModal({ manuscript, onDone, onClose }) {
             placeholder="Select an editor…"
             ariaLabel="Editor"
             extraLabel={(c) => (c.role ? ROLE_LABELS[c.role] : null)}
+            disabledReason={(c) =>
+              inviting && pendingEditorIds.includes(c.user_id) ? "invitation pending" : inviting && c.user_id === manuscript.assigned_editor_id ? "already assigned" : null
+            }
           />
         </Field>
         <CandidateDetails candidate={selected} confirmed={confirmed} onConfirm={setConfirmed} noun="editor" />
+        {inviting && (
+          <Field label="Answer by (optional)" hint="Defaults to the journal's editor invitation deadline.">
+            <input type="datetime-local" value={dueAt} onChange={(e) => setDueAt(e.target.value)} />
+          </Field>
+        )}
         <div className="row end">
           <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" disabled={busy || !editorId || (needsConfirm && !confirmed)}>{busy ? "Assigning…" : "Assign"}</button>
+          <button className="btn btn-primary" disabled={busy || !editorId || (needsConfirm && !confirmed)}>
+            {busy ? (inviting ? "Sending…" : "Assigning…") : inviting ? "Send invitation" : "Assign"}
+          </button>
         </div>
       </form>
     </Modal>
@@ -362,7 +382,7 @@ const TERMINAL = ["published", "rejected", "withdrawn"];
 // Mirrors the backend state machine: production can only move to published, so it cannot be withdrawn.
 const WITHDRAWABLE = ["draft", "submitted", "desk_review", "under_review", "revision_requested", "accepted"];
 
-export default function ManuscriptActions({ manuscript: m, journal, viewer, invitations, reviews, onChange }) {
+export default function ManuscriptActions({ manuscript: m, journal, viewer, invitations, reviews, editorInvitations, onChange }) {
   const [modal, setModal] = useState(null);
   const close = () => setModal(null);
   const { isOwner, isEditor, isChief } = viewer;
@@ -393,6 +413,7 @@ export default function ManuscriptActions({ manuscript: m, journal, viewer, invi
 
   if (isEditor && !TERMINAL.includes(m.status) && m.status !== "draft") {
     if (isChief) buttons.push(<button key="assign" className="btn" onClick={() => setModal("assign")}>{m.assigned_editor_id ? "Reassign editor" : "Assign editor"}</button>);
+    if (isChief && !m.assigned_editor_id) buttons.push(<button key="invite-editor" className="btn" onClick={() => setModal("invite-editor")}>Invite editor</button>);
     if (m.status === "submitted") {
       if (requireDesk) buttons.push(<button key="desk" className="btn btn-primary" onClick={() => setModal("desk")}>Start desk review</button>);
       else buttons.push(<button key="adv" className="btn btn-primary" onClick={() => setModal("advance")}>Send to peer review</button>);
@@ -424,6 +445,15 @@ export default function ManuscriptActions({ manuscript: m, journal, viewer, invi
         <ConfirmModal title="Withdraw manuscript" description="Withdrawal is permanent and cannot be undone." textLabel="Reason (optional)" confirmLabel="Withdraw" danger onConfirm={(n) => manuscriptsApi.withdraw(m.id, n).then(onChange)} onClose={close} />
       )}
       {modal === "assign" && <AssignEditorModal manuscript={m} onDone={onChange} onClose={close} />}
+      {modal === "invite-editor" && (
+        <AssignEditorModal
+          manuscript={m}
+          mode="invite"
+          pendingEditorIds={(editorInvitations || []).filter((i) => i.status === "pending").map((i) => i.editor_id)}
+          onDone={onChange}
+          onClose={close}
+        />
+      )}
       {modal === "desk" && (
         <ConfirmModal title="Start desk review" textLabel="Note (optional)" confirmLabel="Start desk review" onConfirm={(n) => manuscriptsApi.startDeskReview(m.id, n).then(onChange)} onClose={close} />
       )}

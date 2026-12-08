@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { journalsApi } from "../api/endpoints";
+import WorkflowDelays from "../components/WorkflowDelays";
 import { Empty, ErrorAlert, Loading, Pagination, STATUS_LABELS, StatusBadge, formatDate, parseDate, useAsync } from "../components/ui";
 
 const QUEUE_STATUSES = ["submitted", "desk_review", "under_review", "revision_requested", "accepted", "production", "published", "rejected", "withdrawn"];
@@ -18,7 +19,7 @@ export default function EditorialQueue() {
   const [status, setStatus] = useState("");
   const [unassignedOnly, setUnassignedOnly] = useState(false);
 
-  const { data, loading, error } = useAsync(async () => {
+  const { data, loading, error, reload } = useAsync(async () => {
     const [journal, queue] = await Promise.all([
       journalsApi.get(journalId),
       // unassigned_only is filtered by the backend, so paging and the total stay correct.
@@ -45,6 +46,8 @@ export default function EditorialQueue() {
           </p>
         </div>
       </header>
+
+      <WorkflowDelays journalId={journal.id} isChief={isChiefOf(journal.id)} onSweep={reload} />
 
       <div className="filters">
         <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>

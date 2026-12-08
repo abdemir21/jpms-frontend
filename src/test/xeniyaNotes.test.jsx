@@ -13,7 +13,7 @@ vi.mock("../api/endpoints", async (importOriginal) => {
   const real = await importOriginal();
   return {
     ...real,
-    journalsApi: { ...real.journalsApi, members: vi.fn(), get: vi.fn(), manuscripts: vi.fn() },
+    journalsApi: { ...real.journalsApi, members: vi.fn(), get: vi.fn(), manuscripts: vi.fn(), workflowDelays: vi.fn().mockResolvedValue({ journal_id: 1, total_warnings: 0, total_overdue: 0, items: [] }) },
     plagiarismApi: { ...real.plagiarismApi, listForManuscript: vi.fn() },
     decisionsApi: { ...real.decisionsApi, issue: vi.fn() },
     reviewsApi: { ...real.reviewsApi, myInvitations: vi.fn() },

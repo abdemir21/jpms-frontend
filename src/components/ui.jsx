@@ -23,6 +23,9 @@ export const STATUS_LABELS = {
   clean: "Clean",
   flagged: "Flagged",
   high_similarity: "High similarity",
+  // technical checks
+  passed: "Passed",
+  failed: "Failed",
 };
 
 export const RECOMMENDATION_LABELS = {

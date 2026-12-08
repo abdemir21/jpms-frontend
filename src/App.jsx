@@ -14,6 +14,7 @@ import ManuscriptForm from "./pages/ManuscriptForm";
 import ManuscriptDetail from "./pages/ManuscriptDetail";
 import ReviewInvitations from "./pages/ReviewInvitations";
 import ReviewInvitationDetail from "./pages/ReviewInvitationDetail";
+import EditorInvitations from "./pages/EditorInvitations";
 import EditorialQueue from "./pages/EditorialQueue";
 import JournalAdmin from "./pages/JournalAdmin";
 import AdminUsers from "./pages/AdminUsers";
@@ -66,6 +67,7 @@ export default function App() {
         <Route path="manuscripts/:manuscriptId/edit" element={<ManuscriptForm />} />
         <Route path="reviews" element={<ReviewInvitations />} />
         <Route path="reviews/:invitationId" element={<ReviewInvitationDetail />} />
+        <Route path="editor-invitations" element={<EditorInvitations />} />
         <Route path="editorial/:journalId" element={<EditorialQueue />} />
         <Route path="journal-admin/:journalId" element={<JournalAdmin />} />
         <Route path="profile" element={<Profile />} />
