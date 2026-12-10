@@ -1,6 +1,7 @@
 import { Fragment, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { manuscriptsApi, reviewsApi } from "../api/endpoints";
+import PdfPreview from "../components/PdfPreview";
 import {
   Card,
   ErrorAlert,
@@ -28,6 +29,7 @@ export default function ReviewInvitationDetail() {
   const [message, setMessage] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [declineOpen, setDeclineOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   const { data, loading, error, reload } = useAsync(async () => {
     const inv = await reviewsApi.getInvitation(invitationId);
@@ -118,7 +120,14 @@ export default function ReviewInvitationDetail() {
       {manuscript && (
         <Card
           title="Manuscript"
-          actions={latest && <button className="btn" onClick={() => manuscriptsApi.download(manuscript.id, latest.version_number, latest.original_filename).catch(setActionError)}>Download PDF v{latest.version_number}</button>}
+          actions={
+            latest && (
+              <>
+                <button className="btn" onClick={() => setPreviewOpen(true)}>Preview PDF</button>
+                <button className="btn" onClick={() => manuscriptsApi.download(manuscript.id, latest.version_number, latest.original_filename).catch(setActionError)}>Download PDF v{latest.version_number}</button>
+              </>
+            )
+          }
         >
           <p className="prose">{manuscript.abstract}</p>
           <div className="chips">{manuscript.keywords.map((k) => <span key={k} className="chip chip-static">{k}</span>)}</div>
@@ -149,6 +158,8 @@ export default function ReviewInvitationDetail() {
           )}
         </Card>
       )}
+
+      {previewOpen && latest && <PdfPreview title={`PDF v${latest.version_number}`} load={() => manuscriptsApi.versionBlob(manuscript.id, latest.version_number)} onClose={() => setPreviewOpen(false)} />}
 
       {declineOpen && <DeclineModal invitationId={inv.id} onClose={() => setDeclineOpen(false)} onDone={() => { setMessage("Invitation declined."); reload(); }} />}
     </div>

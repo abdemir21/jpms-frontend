@@ -2,6 +2,7 @@
 // GET /manuscripts/{id}/recommended-reviewers|editors?include_conflicted=true, merged with the journal
 // member list so nobody disappears from the picker. Soft warnings (shared affiliation, prior co-authorship,
 // availability, quotas) can be overridden by a human; hard conflicts are blocked as the backend does (409).
+// Editor invitations are stricter: the backend rejects every COI flag there (blockAllCoi).
 
 /** Readable text for coi_flags / disqualification_reasons sent by the backend. */
 export const WARNING_LABELS = {
@@ -24,16 +25,18 @@ export const warningLabel = (reason) => {
  * @param recommendations backend items (or null if they could not be loaded)
  * @param members journal members {user_id, role, user} (or null)
  * @param hardConflict (user) => reason string | null — conflicts that are never allowed
+ * @param blockAllCoi block every COI flag instead of allowing an override (editor invitations)
  * Returns candidates in display order with { group, warnings, blocked, ... }.
  */
-export function buildCandidates({ recommendations, members, hardConflict }) {
+export function buildCandidates({ recommendations, members, hardConflict, blockAllCoi = false }) {
   const out = [];
   const seen = new Set();
   (recommendations || []).forEach((r) => {
     seen.add(r.user_id);
     const user = { id: r.user_id, email: r.email };
     const authorFlag = r.coi_flags.includes("self_author_or_coauthor");
-    const blocked = authorFlag ? "author (conflict of interest)" : hardConflict(user);
+    const coiBlock = blockAllCoi && r.coi_flags.length ? `conflict of interest: ${r.coi_flags.map(warningLabel).join(", ")}` : null;
+    const blocked = authorFlag ? "author (conflict of interest)" : hardConflict(user) || coiBlock;
     const warnings = r.disqualification_reasons.filter((x) => x !== "coi:self_author_or_coauthor").map(warningLabel);
     out.push({
       user_id: r.user_id,

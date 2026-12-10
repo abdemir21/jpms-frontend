@@ -112,11 +112,12 @@ function AssignEditorModal({ manuscript, mode = "assign", pendingEditorIds = [],
             recommendations: recommendations?.filter((r) => active.has(r.user_id)) ?? null,
             members,
             hardConflict: (u) => (isManuscriptAuthor(manuscript, u) ? "author (conflict of interest)" : null),
+            blockAllCoi: inviting,
           })
         );
       })
       .catch(setError);
-  }, [manuscript]);
+  }, [manuscript, inviting]);
   const selected = candidates?.find((c) => String(c.user_id) === editorId);
   const go = async (e) => {
     e.preventDefault();
@@ -141,7 +142,7 @@ function AssignEditorModal({ manuscript, mode = "assign", pendingEditorIds = [],
     <Modal title={inviting ? "Invite handling editor" : "Assign handling editor"} onClose={onClose}>
       <form onSubmit={go} className="stack">
         <ErrorAlert error={error} />
-        <Field label="Editor" hint="Ranked by topic match and workload. Authors of this manuscript are blocked (conflict of interest).">
+        <Field label="Editor" hint={`Ranked by topic match and workload. ${inviting ? "Editors with any conflict of interest" : "Authors of this manuscript"} are blocked${inviting ? "" : " (conflict of interest)"}.`}>
           <CandidateSelect
             candidates={candidates}
             value={editorId}

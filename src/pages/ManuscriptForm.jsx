@@ -1,8 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { manuscriptsApi } from "../api/endpoints";
+import JournalRecommendations from "../components/JournalRecommendations";
+import PdfPreview from "../components/PdfPreview";
 import { Card, ErrorAlert, Field, KeywordInput, Loading } from "../components/ui";
+
+const FIELD_NAMES = { title: "title", abstract: "abstract", keywords: "keywords" };
+const isEmpty = (v) => (Array.isArray(v) ? v.length === 0 : !v.trim());
 
 const emptyAuthor = () => ({ full_name: "", email: "", affiliation: "", orcid: "", is_corresponding: false });
 
@@ -25,6 +30,15 @@ export default function ManuscriptForm() {
     { full_name: user.full_name, email: user.email, affiliation: user.affiliation || "", orcid: user.orcid || "", is_corresponding: true, user_id: user.id },
   ]);
   const [file, setFile] = useState(null);
+  const [fileInputKey, setFileInputKey] = useState(0);
+  const [extracting, setExtracting] = useState(false);
+  const [extracted, setExtracted] = useState(null);
+  const [extractNote, setExtractNote] = useState(null);
+  const [fileError, setFileError] = useState(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const extractId = useRef(0);
+  const formRef = useRef(form);
+  formRef.current = form;
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(editing);
@@ -58,6 +72,47 @@ export default function ManuscriptForm() {
     if (j < 0 || j >= next.length) return;
     [next[i], next[j]] = [next[j], next[i]];
     setAuthors(next);
+  };
+
+  // PDF values are suggestions: by default they only fill fields the author left empty.
+  const applyExtracted = (meta, overwrite) => {
+    const current = formRef.current;
+    const found = Object.keys(FIELD_NAMES).filter((k) => meta[k] && !isEmpty(meta[k]));
+    const used = found.filter((k) => overwrite || isEmpty(current[k]));
+    if (used.length) setForm((f) => ({ ...f, ...Object.fromEntries(used.map((k) => [k, meta[k]])) }));
+    setExtractNote(
+      used.length
+        ? `Filled from the PDF: ${used.map((k) => FIELD_NAMES[k]).join(", ")}. Please check and edit if needed.`
+        : found.length
+          ? "Your title, abstract and keywords were kept."
+          : "No title, abstract or keywords were found in the PDF. Please fill them in yourself."
+    );
+    // Offer the PDF values that differ from what the author already typed.
+    setExtracted(found.length > used.length ? meta : null);
+  };
+
+  const chooseFile = async (next) => {
+    const id = ++extractId.current;
+    setFile(next);
+    setExtracted(null);
+    setExtractNote(null);
+    setFileError(null);
+    setExtracting(!!next);
+    if (!next) return;
+    try {
+      const meta = await manuscriptsApi.extractMetadata(next);
+      if (id === extractId.current) applyExtracted(meta, false);
+    } catch (err) {
+      if (id !== extractId.current) return;
+      setFileError(err);
+      // 4xx: the backend would also reject this PDF on upload, so do not keep it selected.
+      if (err.status >= 400 && err.status < 500) {
+        setFile(null);
+        setFileInputKey((k) => k + 1);
+      }
+    } finally {
+      if (id === extractId.current) setExtracting(false);
+    }
   };
 
   const submit = async (e) => {
@@ -109,6 +164,27 @@ export default function ManuscriptForm() {
       <ErrorAlert error={error} onClose={() => setError(null)} />
 
       <form onSubmit={submit} className="stack">
+        {!editing && (
+          <Card
+            title="Manuscript PDF (v1)"
+            actions={file && <button type="button" className="btn" onClick={() => setPreviewOpen(true)}>Preview PDF</button>}
+          >
+            <div className="stack-sm">
+              <Field label="PDF file (optional)" hint="application/pdf, max 20 MB. Title, abstract and keywords are filled in from the PDF. You can also upload later from the manuscript page.">
+                <input key={fileInputKey} type="file" accept="application/pdf" onChange={(e) => chooseFile(e.target.files[0] || null)} />
+              </Field>
+              {extracting && <Loading label="Reading the PDF…" />}
+              <ErrorAlert error={fileError} onClose={() => setFileError(null)} />
+              {extractNote && (
+                <div className="alert alert-info" role="status">
+                  {extractNote}
+                  {extracted && <div><button type="button" className="btn" onClick={() => applyExtracted(extracted, true)}>Replace with values from the PDF</button></div>}
+                </div>
+              )}
+            </div>
+          </Card>
+        )}
+
         <Card title="Manuscript details">
           <div className="stack">
             <Field label="Journal">
@@ -117,11 +193,20 @@ export default function ManuscriptForm() {
                 {journals.map((j) => <option key={j.id} value={j.id}>{j.title}</option>)}
               </select>
             </Field>
+            {!editing && (
+              <JournalRecommendations
+                title={form.title}
+                abstract={form.abstract}
+                keywords={form.keywords}
+                selectedId={form.journal_id}
+                onSelect={(id) => setForm((f) => ({ ...f, journal_id: String(id) }))}
+              />
+            )}
             <Field label="Title">
               <input required maxLength={500} value={form.title} onChange={set("title")} />
             </Field>
-            <Field label="Abstract">
-              <textarea required rows={7} maxLength={20000} value={form.abstract} onChange={set("abstract")} />
+            <Field label="Abstract" hint="You can save a draft without it, but it is required before you submit.">
+              <textarea rows={7} maxLength={20000} value={form.abstract} onChange={set("abstract")} />
             </Field>
             <div className="grid-2 tight">
               <Field label="Keywords" hint="Press Enter after each keyword">
@@ -162,19 +247,12 @@ export default function ManuscriptForm() {
           </div>
         </Card>
 
-        {!editing && (
-          <Card title="Manuscript PDF (v1)">
-            <Field label="PDF file" hint="application/pdf, max 20 MB. You can also upload later from the manuscript page.">
-              <input type="file" accept="application/pdf" onChange={(e) => setFile(e.target.files[0] || null)} />
-            </Field>
-          </Card>
-        )}
-
         <div className="row end">
           <Link to={editing ? `/manuscripts/${manuscriptId}` : "/manuscripts"} className="btn btn-ghost">Cancel</Link>
-          <button className="btn btn-primary" disabled={busy}>{busy ? "Saving…" : editing ? "Save changes" : "Save draft"}</button>
+          <button className="btn btn-primary" disabled={busy || extracting}>{busy ? "Saving…" : editing ? "Save changes" : "Save draft"}</button>
         </div>
       </form>
+      {previewOpen && file && <PdfPreview title={file.name} load={() => Promise.resolve(file)} onClose={() => setPreviewOpen(false)} />}
     </div>
   );
 }

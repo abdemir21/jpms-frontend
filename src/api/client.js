@@ -128,6 +128,12 @@ export async function request(path, opts = {}, _retried = false) {
   return text ? JSON.parse(text) : null;
 }
 
+/** Fetch a protected binary (PDF) with the Bearer token, e.g. for the in-browser preview. */
+export async function fetchBlob(path) {
+  const res = await request(path, { raw: true });
+  return res.blob();
+}
+
 /** Download a protected binary (PDF) and trigger a browser save. */
 export async function downloadFile(path, fallbackName = "manuscript.pdf") {
   const res = await request(path, { raw: true });

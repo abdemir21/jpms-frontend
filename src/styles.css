@@ -422,6 +422,14 @@ textarea { resize: vertical; }
 .modal { background: var(--surface); border-radius: 12px; width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); }
 .modal-header { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; border-bottom: 1px solid var(--border); }
 .modal-body { padding: 18px 20px; }
+.modal-wide { max-width: 1000px; }
+.pdf-frame { display: block; width: 100%; height: 74vh; border: 1px solid var(--border); border-radius: 8px; }
+
+/* ---------- journal recommendations ---------- */
+.journal-matches { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.journal-matches li { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; }
+.journal-matches li.selected { border-color: var(--accent); background: var(--primary-soft); }
+.journal-match-percent { min-width: 56px; font-size: 20px; font-weight: 700; color: var(--primary); }
 
 /* ---------- notifications ---------- */
 .notif-menu { position: relative; }

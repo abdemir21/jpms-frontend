@@ -3,6 +3,7 @@ import { Link, useLocation, useParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { decisionsApi, editorInvitationsApi, journalsApi, manuscriptsApi, reviewsApi } from "../api/endpoints";
 import ManuscriptActions from "../components/ManuscriptActions";
+import PdfPreview from "../components/PdfPreview";
 import PlagiarismPanel from "../components/PlagiarismPanel";
 import TechnicalChecksPanel from "../components/TechnicalChecksPanel";
 import { EditorInvitationCard, useEditorInvitationAnswer } from "./EditorInvitations";
@@ -33,6 +34,7 @@ export default function ManuscriptDetail() {
   const [notice, setNotice] = useState(location.state?.message || null);
   const [selectedTab, setTab] = useState("overview");
   const [downloadError, setDownloadError] = useState(null);
+  const [preview, setPreview] = useState(null);
   const [inviteError, setInviteError] = useState(null);
 
   // A message passed with navigate(..., { state: { message } }) — also when the page navigates to itself
@@ -132,7 +134,7 @@ export default function ManuscriptDetail() {
       <header className="page-header">
         <div>
           <div className="breadcrumbs">
-            {viewer.isOwner ? <Link to="/manuscripts">My submissions</Link> : viewer.isEditor ? <Link to={`/editorial/${m.journal_id}`}>Editorial queue</Link> : <Link to="/reviews">Review invitations</Link>}
+            {viewer.isOwner ? <Link to="/manuscripts">My submissions</Link> : viewer.isEditor ? <Link to={`/editorial/${m.journal_id}`}>Editorial queue</Link> : viewer.invitedEditor ? <Link to="/editor-invitations">Editor invitations</Link> : <Link to="/reviews">Review invitations</Link>}
             {" / "}#{m.id}
           </div>
           <h1 className="serif">{m.title}</h1>
@@ -196,7 +198,7 @@ export default function ManuscriptDetail() {
       {tab === "overview" && (
         <div className="grid-2">
           <Card title="Abstract" className="span-2">
-            <p className="prose">{m.abstract}</p>
+            {m.abstract ? <p className="prose">{m.abstract}</p> : <Empty>No abstract yet. It is required before the manuscript can be submitted.</Empty>}
             {m.keywords.length > 0 && (
               <div className="chips">{m.keywords.map((k) => <span key={k} className="chip chip-static">{k}</span>)}</div>
             )}
@@ -252,6 +254,7 @@ export default function ManuscriptDetail() {
                       <div>{v.original_filename}</div>
                       <div className="muted small">{formatBytes(v.file_size_bytes)} · {v.extracted_text_length.toLocaleString()} chars extracted · {formatDate(v.created_at)}</div>
                     </div>
+                    <button className="btn" onClick={() => setPreview(v)}>Preview</button>
                     <button className="btn" onClick={() => download(v)}>Download</button>
                   </div>
                   {v.response_to_reviewers && (
@@ -266,6 +269,8 @@ export default function ManuscriptDetail() {
           )}
         </Card>
       )}
+
+      {preview && <PdfPreview key={preview.id} title={`PDF v${preview.version_number}`} load={() => manuscriptsApi.versionBlob(m.id, preview.version_number)} onClose={() => setPreview(null)} />}
 
       {tab === "reviews" && <ReviewsPanel reviews={reviews} viewer={viewer} />}
 

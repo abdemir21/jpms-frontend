@@ -1,6 +1,6 @@
 // One function per backend route (/api/v1): Week 1 core plus the Week 2 additions
 // (journal roles, user search, admin journals, notifications, email templates/logs, plagiarism).
-import { request, downloadFile } from "./client";
+import { request, downloadFile, fetchBlob } from "./client";
 
 export const authApi = {
   register: (data) => request("/auth/register", { method: "POST", body: data, auth: false }),
@@ -47,6 +47,8 @@ export const adminUsersApi = {
 export const journalsApi = {
   list: (params) => request("/journals", { params, auth: false }),
   get: (id) => request(`/journals/${id}`, { auth: false }),
+  /** Active journals ranked by similarity_percent; data: { title, abstract, keywords }. */
+  recommend: (data) => request("/journals/recommend", { method: "POST", body: data }),
   create: (data) => request("/journals", { method: "POST", body: data }),
   update: (id, data) => request(`/journals/${id}`, { method: "PATCH", body: data }),
   getWorkflow: (id) => request(`/journals/${id}/workflow-config`),
@@ -79,6 +81,13 @@ export const manuscriptsApi = {
     return request(`/manuscripts/${id}/versions`, { method: "POST", form });
   },
   download: (id, v, name) => downloadFile(`/manuscripts/${id}/versions/${v}/download`, name),
+  versionBlob: (id, v) => fetchBlob(`/manuscripts/${id}/versions/${v}/download`),
+  /** Stateless: checks the PDF and returns suggested { title, abstract, keywords, warnings, ... }; 422 if unreadable. */
+  extractMetadata: (file) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request("/manuscripts/extract-metadata", { method: "POST", form });
+  },
   statusHistory: (id) => request(`/manuscripts/${id}/status-history`),
   submit: (id, note) => request(`/manuscripts/${id}/submit`, { method: "POST", body: { note } }),
   withdraw: (id, note) => request(`/manuscripts/${id}/withdraw`, { method: "POST", body: { note } }),
