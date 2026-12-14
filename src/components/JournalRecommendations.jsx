@@ -40,6 +40,11 @@ export default function JournalRecommendations({ title, abstract, keywords, sele
       </div>
       <ErrorAlert error={error} onClose={() => setError(null)} />
       {items?.length === 0 && <Empty>No active journals to compare with.</Empty>}
+      {items?.length > 0 && items[0].similarity_percent < 10 && (
+        <p className="muted small">
+          No journal is a strong match yet. The percentage compares your text with each journal's short scope description; adding keywords usually helps.
+        </p>
+      )}
       {items?.length > 0 && (
         <ol className="journal-matches" aria-label="Recommended journals">
           {items.map((j) => {

@@ -27,6 +27,21 @@ export default function JournalAdmin() {
   );
 }
 
+// Fields sent with PATCH /journals/{id}/workflow-config (the response also has id, journal_id and timestamps).
+const WORKFLOW_FIELDS = [
+  "anonymity_mode", "min_reviewers", "require_desk_review", "require_plagiarism_check", "require_technical_check_pass",
+  "auto_assign_editor", "auto_invite_reviewers", "auto_run_plagiarism_on_submit",
+  "desk_review_sla_days", "review_sla_days", "decision_sla_days", "revision_sla_days",
+  "editor_invitation_sla_days", "reviewer_invitation_response_days",
+];
+
+const AUTOMATION_OPTIONS = [
+  ["auto_assign_editor", "Invite a Handling Editor automatically", "When a manuscript is submitted, the best-matching available editor without a conflict of interest is invited."],
+  ["auto_invite_reviewers", "Invite reviewers automatically", "When a manuscript is sent to peer review, the best-matching reviewers are invited (up to the minimum number of reviews)."],
+  ["auto_run_plagiarism_on_submit", "Run the plagiarism check on submission", "A report is created for every submitted PDF version."],
+  ["require_technical_check_pass", "Require a passed technical check before peer review", "Only the Chief Editor can send a manuscript that failed the check to review, with a documented reason."],
+];
+
 function WorkflowConfig({ journalId }) {
   const [form, setForm] = useState(null);
   const [error, setError] = useState(null);
@@ -44,8 +59,7 @@ function WorkflowConfig({ journalId }) {
     setError(null);
     setSaved(null);
     try {
-      const { anonymity_mode, min_reviewers, require_desk_review, require_plagiarism_check, desk_review_sla_days, review_sla_days, decision_sla_days, revision_sla_days } = form;
-      setForm(await journalsApi.updateWorkflow(journalId, { anonymity_mode, min_reviewers, require_desk_review, require_plagiarism_check, desk_review_sla_days, review_sla_days, decision_sla_days, revision_sla_days }));
+      setForm(await journalsApi.updateWorkflow(journalId, Object.fromEntries(WORKFLOW_FIELDS.map((k) => [k, form[k]]))));
       setSaved("Workflow policy saved.");
     } catch (err) {
       setError(err);
@@ -74,6 +88,20 @@ function WorkflowConfig({ journalId }) {
           <Field label="Review SLA (days)"><input type="number" min={1} max={365} value={form.review_sla_days} onChange={num("review_sla_days")} /></Field>
           <Field label="Decision SLA (days)"><input type="number" min={1} max={365} value={form.decision_sla_days} onChange={num("decision_sla_days")} /></Field>
           <Field label="Revision SLA (days)"><input type="number" min={1} max={365} value={form.revision_sla_days} onChange={num("revision_sla_days")} /></Field>
+        </div>
+        <h4>Automation</h4>
+        {AUTOMATION_OPTIONS.map(([k, label, hint]) => (
+          <label key={k} className="checkbox">
+            <input type="checkbox" checked={!!form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.checked })} />
+            <span>
+              {label}
+              <span className="muted small block">{hint}</span>
+            </span>
+          </label>
+        ))}
+        <div className="grid-2 tight">
+          <Field label="Editor invitation deadline (days)" hint="Then the next editor is invited"><input type="number" min={1} max={365} value={form.editor_invitation_sla_days} onChange={num("editor_invitation_sla_days")} /></Field>
+          <Field label="Reviewer response deadline (days)" hint="Then the invitation expires"><input type="number" min={1} max={365} value={form.reviewer_invitation_response_days} onChange={num("reviewer_invitation_response_days")} /></Field>
         </div>
         <div className="row between">
           <span className="muted small">Last updated {formatDate(form.updated_at)}</span>

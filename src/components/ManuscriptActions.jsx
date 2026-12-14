@@ -172,6 +172,51 @@ function AssignEditorModal({ manuscript, mode = "assign", pendingEditorIds = [],
   );
 }
 
+/** Send to peer review; a Chief Editor can override a failed technical check with a reason (409 technical_check_failed). */
+function AdvanceModal({ manuscript, isChief, onDone, onClose }) {
+  const [note, setNote] = useState("");
+  const [override, setOverride] = useState("");
+  const [gateFailed, setGateFailed] = useState(false);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const go = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await manuscriptsApi.advanceToReview(manuscript.id, note.trim() || null, gateFailed && isChief ? override.trim() : null);
+      onDone();
+      onClose();
+    } catch (err) {
+      if (err.code === "technical_check_failed") setGateFailed(true);
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal title="Send to peer review" onClose={onClose}>
+      <form onSubmit={go} className="stack">
+        <p className="muted">The manuscript moves to under review and review round 1 begins. You can then invite reviewers.</p>
+        <ErrorAlert error={error} />
+        <Field label="Note (optional)">
+          <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
+        </Field>
+        {gateFailed && !isChief && <div className="alert alert-info small">Only the Chief Editor can send this manuscript to review before the technical check passes.</div>}
+        {gateFailed && isChief && (
+          <Field label="Reason for overriding the technical check" hint="Required. It is stored in the manuscript history.">
+            <textarea rows={3} required value={override} onChange={(e) => setOverride(e.target.value)} />
+          </Field>
+        )}
+        <div className="row end">
+          <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
+          <button className="btn btn-primary" disabled={busy || (gateFailed && !isChief)}>{busy ? "Working…" : gateFailed && isChief ? "Override and send to review" : "Send to review"}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 const BLOCKING_INVITATION = ["pending", "accepted", "completed"];
 
 function InviteReviewerModal({ manuscript, existing, onDone, onClose }) {
@@ -459,7 +504,7 @@ export default function ManuscriptActions({ manuscript: m, journal, viewer, invi
         <ConfirmModal title="Start desk review" textLabel="Note (optional)" confirmLabel="Start desk review" onConfirm={(n) => manuscriptsApi.startDeskReview(m.id, n).then(onChange)} onClose={close} />
       )}
       {modal === "advance" && (
-        <ConfirmModal title="Send to peer review" description="The manuscript moves to under review and review round 1 begins. You can then invite reviewers." textLabel="Note (optional)" confirmLabel="Send to review" onConfirm={(n) => manuscriptsApi.advanceToReview(m.id, n).then(onChange)} onClose={close} />
+        <AdvanceModal manuscript={m} isChief={isChief} onDone={onChange} onClose={close} />
       )}
       {modal === "desk-reject" && (
         <ConfirmModal title="Desk reject" description="A documented rationale is required and stored in the audit history." textLabel="Rationale" textRequired confirmLabel="Reject" danger onConfirm={(r) => manuscriptsApi.deskReject(m.id, r).then(onChange)} onClose={close} />

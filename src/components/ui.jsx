@@ -112,8 +112,23 @@ function describeGateViolation(v) {
   );
 }
 
+/** Plain-language text for errors a user can fix themselves (PDF preflight, ORCID). */
+export const FRIENDLY_ERRORS = {
+  invalid_pdf_signature: ["This file is not a PDF.", "Choose a file that ends in .pdf."],
+  invalid_pdf_structure: ["This PDF is damaged and cannot be opened.", "Export or save it as PDF again from your editor, then upload the new file."],
+  unextractable_pdf_text: [
+    "No text could be read from this PDF.",
+    "It is probably a scanned document (images only) or has almost no text. Upload a PDF exported from your editor, so the text can be selected.",
+  ],
+  file_too_large: ["This file is larger than 20 MB.", "Compress the PDF or remove large images, then try again."],
+  empty_file: ["This file is empty.", "Choose the PDF again."],
+  invalid_orcid: ["This ORCID iD is not valid.", "An ORCID iD has 16 characters, for example 0000-0002-1825-0097. Check for typing errors."],
+  technical_check_failed: ["The technical check has not passed for the current PDF version.", "See the Technical check tab for the rules that failed."],
+};
+
 export function ErrorAlert({ error, onClose }) {
   if (!error) return null;
+  const friendly = FRIENDLY_ERRORS[error.code];
   let extra = null;
   if (error.code === "validation_error" && Array.isArray(error.details)) {
     extra = (
@@ -138,8 +153,8 @@ export function ErrorAlert({ error, onClose }) {
     <div className="alert alert-error" role="alert">
       <div className="alert-row">
         <div>
-          <strong>{error.message}</strong>
-          {error.code && <span className="muted small"> ({error.code})</span>}
+          <strong>{friendly ? friendly[0] : error.message}</strong>
+          {friendly ? <div className="small">{friendly[1]}</div> : error.code && <span className="muted small"> ({error.code})</span>}
         </div>
         {onClose && (
           <button className="btn-icon" onClick={onClose} aria-label="Dismiss">

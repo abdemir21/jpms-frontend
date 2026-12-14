@@ -9,6 +9,28 @@ import { Card, ErrorAlert, Field, KeywordInput, Loading } from "../components/ui
 const FIELD_NAMES = { title: "title", abstract: "abstract", keywords: "keywords" };
 const isEmpty = (v) => (Array.isArray(v) ? v.length === 0 : !v.trim());
 
+/**
+ * Real-world PDFs give imperfect suggestions: tidy them so the draft can always be saved
+ * (backend limits: title 500, abstract 20,000 characters, 50 keywords) and drop junk keywords like "✦".
+ */
+export function cleanExtracted(meta) {
+  const oneLine = (s) => (s || "").replace(/\s+/g, " ").trim();
+  const seen = new Set();
+  const keywords = (meta.keywords || [])
+    .map(oneLine)
+    .filter((k) => /\p{L}/u.test(k) && k.length <= 100 && !seen.has(k.toLowerCase()) && seen.add(k.toLowerCase()))
+    .slice(0, 50);
+  return { ...meta, title: oneLine(meta.title).slice(0, 500), abstract: (meta.abstract || "").trim().slice(0, 20000), keywords };
+}
+
+/** The backend's extraction warnings, in words an author can act on. */
+const WARNING_TEXT = [
+  [/abstract/i, "No “Abstract” heading was found, so the abstract was put together from sentences in the PDF. Please read it and correct it."],
+  [/keyword|index terms/i, "No keywords were found in the PDF. Please add 3–5 keywords: they are needed for the technical check and for matching journals and editors."],
+  [/title/i, "The title could not be read reliably. Please check it."],
+];
+const plainWarning = (w) => WARNING_TEXT.find(([re]) => re.test(w))?.[1] ?? w;
+
 const emptyAuthor = () => ({ full_name: "", email: "", affiliation: "", orcid: "", is_corresponding: false });
 
 /** Create a draft (POST /manuscripts) or edit one (PATCH /manuscripts/{id}, draft only). */
@@ -34,6 +56,7 @@ export default function ManuscriptForm() {
   const [extracting, setExtracting] = useState(false);
   const [extracted, setExtracted] = useState(null);
   const [extractNote, setExtractNote] = useState(null);
+  const [extractWarnings, setExtractWarnings] = useState([]);
   const [fileError, setFileError] = useState(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const extractId = useRef(0);
@@ -75,18 +98,20 @@ export default function ManuscriptForm() {
   };
 
   // PDF values are suggestions: by default they only fill fields the author left empty.
-  const applyExtracted = (meta, overwrite) => {
+  const applyExtracted = (raw, overwrite) => {
+    const meta = cleanExtracted(raw);
     const current = formRef.current;
     const found = Object.keys(FIELD_NAMES).filter((k) => meta[k] && !isEmpty(meta[k]));
     const used = found.filter((k) => overwrite || isEmpty(current[k]));
     if (used.length) setForm((f) => ({ ...f, ...Object.fromEntries(used.map((k) => [k, meta[k]])) }));
     setExtractNote(
       used.length
-        ? `Filled from the PDF: ${used.map((k) => FIELD_NAMES[k]).join(", ")}. Please check and edit if needed.`
+        ? `Filled from the PDF: ${used.map((k) => FIELD_NAMES[k]).join(", ")}. These are suggestions: check them, especially the title.`
         : found.length
           ? "Your title, abstract and keywords were kept."
           : "No title, abstract or keywords were found in the PDF. Please fill them in yourself."
     );
+    setExtractWarnings([...new Set((meta.warnings || []).map(plainWarning))]);
     // Offer the PDF values that differ from what the author already typed.
     setExtracted(found.length > used.length ? meta : null);
   };
@@ -96,6 +121,7 @@ export default function ManuscriptForm() {
     setFile(next);
     setExtracted(null);
     setExtractNote(null);
+    setExtractWarnings([]);
     setFileError(null);
     setExtracting(!!next);
     if (!next) return;
@@ -178,6 +204,9 @@ export default function ManuscriptForm() {
               {extractNote && (
                 <div className="alert alert-info" role="status">
                   {extractNote}
+                  {extractWarnings.length > 0 && (
+                    <ul className="extract-warnings">{extractWarnings.map((w) => <li key={w}>{w}</li>)}</ul>
+                  )}
                   {extracted && <div><button type="button" className="btn" onClick={() => applyExtracted(extracted, true)}>Replace with values from the PDF</button></div>}
                 </div>
               )}
@@ -209,7 +238,7 @@ export default function ManuscriptForm() {
               <textarea rows={7} maxLength={20000} value={form.abstract} onChange={set("abstract")} />
             </Field>
             <div className="grid-2 tight">
-              <Field label="Keywords" hint="Press Enter after each keyword">
+              <Field label="Keywords" hint={extractNote && form.keywords.length === 0 ? "Not found in the PDF: type 3–5 keywords and press Enter after each one." : "Press Enter after each keyword"}>
                 <KeywordInput value={form.keywords} onChange={(keywords) => setForm({ ...form, keywords })} />
               </Field>
               <Field label="Subject area (optional)">

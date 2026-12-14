@@ -42,6 +42,17 @@ export const adminUsersApi = {
   list: (params) => request("/admin/users", { params }),
   get: (id) => request(`/admin/users/${id}`),
   setActive: (id, is_active) => request(`/admin/users/${id}`, { method: "PATCH", body: { is_active } }),
+  /** data: any of is_active, is_available, max_active_reviews, max_active_edits, annual_edit_quota, annual_review_quota. */
+  update: (id, data) => request(`/admin/users/${id}`, { method: "PATCH", body: data }),
+};
+
+export const orcidApi = {
+  /** Checks the ORCID checksum (422 invalid_orcid); verified_online is true only if the server may call orcid.org. */
+  lookup: (orcid) => {
+    // The route cannot take a full https://orcid.org/... link (slashes), so send only the iD itself.
+    const id = orcid.trim().match(/\d{4}-?\d{4}-?\d{4}-?\d{3}[\dXx]/)?.[0] ?? orcid.trim();
+    return request(`/orcid/${encodeURIComponent(id)}`);
+  },
 };
 
 export const journalsApi = {
@@ -94,7 +105,8 @@ export const manuscriptsApi = {
   assignEditor: (id, editor_id) => request(`/manuscripts/${id}/assign-editor`, { method: "POST", body: { editor_id } }),
   startDeskReview: (id, note) => request(`/manuscripts/${id}/desk-review`, { method: "POST", body: { note } }),
   deskReject: (id, rationale) => request(`/manuscripts/${id}/desk-reject`, { method: "POST", body: { rationale } }),
-  advanceToReview: (id, note) => request(`/manuscripts/${id}/advance-to-review`, { method: "POST", body: { note } }),
+  /** override_reason: Chief Editor / System Admin only, when the technical check gate has not passed. */
+  advanceToReview: (id, note, override_reason = null) => request(`/manuscripts/${id}/advance-to-review`, { method: "POST", body: { note, override_reason } }),
   resubmit: (id, note) => request(`/manuscripts/${id}/resubmit`, { method: "POST", body: { note } }),
   /** Ranked candidates with score breakdown and COI flags; include_conflicted=true also returns flagged ones. */
   recommendedReviewers: (id, params) => request(`/manuscripts/${id}/recommended-reviewers`, { params }),

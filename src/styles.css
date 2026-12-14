@@ -76,6 +76,9 @@ textarea { resize: vertical; }
 .btn-ghost { background: transparent; border-color: transparent; }
 .btn-ghost:hover { background: rgba(0, 0, 0, 0.04); border-color: transparent; }
 .btn-small { padding: 4px 10px; font-size: 13px; }
+.block { display: block; }
+.extract-warnings { margin: 6px 0 0; padding-left: 18px; }
+.orcid-result { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
 .btn-block { width: 100%; }
 .btn-icon { background: none; border: none; cursor: pointer; font-size: 18px; line-height: 1; color: var(--muted); padding: 2px 6px; border-radius: 6px; }
 .btn-icon:hover:not(:disabled) { background: rgba(0, 0, 0, 0.05); color: var(--text); }
@@ -433,7 +436,8 @@ textarea { resize: vertical; }
 
 /* ---------- notifications ---------- */
 .notif-menu { position: relative; }
-.bell-count { position: absolute; top: 3px; right: 2px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--danger); color: #fff; font-size: 10px; font-weight: 700; line-height: 18px; text-align: center; border: 2px solid var(--surface); box-sizing: content-box; }
+/* Sits on the top-right corner of the bell button, outside the icon, so the bell stays visible. */
+.bell-count { position: absolute; top: -3px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--danger); color: #fff; font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; border: 2px solid var(--surface); box-sizing: content-box; pointer-events: none; }
 .notif-dropdown { width: 360px; max-width: calc(100vw - 24px); padding: 0; overflow: hidden; }
 .notif-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--border); }
 .notif-empty { padding: 18px 14px; margin: 0; }

@@ -90,12 +90,15 @@ GitHub Actions (`.github/workflows/ci.yml`) runs `npm ci`, `npm test` and `npm r
 | `/dashboard` | Role-aware dashboard: the author view, or the editor view for editors and admins |
 | `/journals`, `/journals/:id` | Journal directory and journal pages (public, no login needed) |
 | `/notifications` | All notifications, with an unread filter and "mark all as read" |
-| `/manuscripts/:id` | Manuscript page; editors also get the **Plagiarism**, **Technical check** and (Chief Editor) **Editor invitations** tabs |
+| `/manuscripts/new` | New submission: PDF first (title, abstract and keywords are filled in from it), PDF preview, "Recommend journal" with a similarity percentage |
+| `/manuscripts/:id` | Manuscript page (PDF preview and download in Files); editors also get the **Plagiarism**, **Technical check** and (Chief Editor) **Editor invitations** tabs |
 | `/editor-invitations` | Handling Editor: invitations to handle new submissions (preview, accept, decline); badge in the sidebar |
 | `/editorial/:id` | Editorial queue with the **Workflow delays** panel (Chief Editor: "Run sweep now") |
-| `/journal-admin/:id` | Chief Editor: workflow policy, editorial team (add members by searching users), email templates |
+| `/journal-admin/:id` | Chief Editor: workflow policy with automation options and invitation deadlines, editorial team (add members by searching users), email templates |
 | `/admin/journals` | System Admin: all journals with an Active / Inactive filter; deactivate or reactivate |
 | `/admin/email-logs` | System Admin: log of every notification email |
+| `/admin/users` | System Admin: activate or deactivate accounts; edit availability and workload quotas |
+| `/profile` | Profile: ORCID check, expertise, availability, review and editing quotas |
 
 ## Structure
 
@@ -112,12 +115,12 @@ src/
 
 | Role | Screens / actions |
 | --- | --- |
-| Everyone | Login and register, dashboard, journal directory and journal policy page, profile (ORCID, expertise, review capacity) |
-| Author | Create and edit a draft with ordered co-authors, upload PDF v1, submit, withdraw. When a revision is requested: upload v2 or later with a response to reviewers, then resubmit. View decisions and masked reviews. |
+| Everyone | Login and register, dashboard, journal directory and journal policy page, profile (ORCID check, expertise, availability, review quotas) |
+| Author | Create and edit a draft with ordered co-authors, upload PDF v1 (metadata filled in from the PDF, preview, journal recommendation), submit, withdraw. When a revision is requested: upload v2 or later with a response to reviewers, then resubmit. View decisions and masked reviews. |
 | Reviewer | Invitation inbox (pending / in progress / completed / declined), accept or decline, download the PDF, structured review form (four 1–5 scores, a recommendation, comments to the author, confidential comments to the editor). Author identities are hidden by the server in double-anonymous journals. |
 | Handling Editor | Queue of assigned manuscripts with days-in-stage vs. SLA. Start desk review, desk reject (rationale required), send to peer review, invite reviewers, see all reviews including confidential comments, issue a decision. |
-| Chief Editor | Everything a Handling Editor can do, for the whole journal. Also: assign or reassign editors, override quality gates on accept (audited reason), edit workflow policy (anonymity mode, minimum reviewers, desk review, SLAs), manage journal members. |
-| System Admin | User directory with activate/deactivate, create and edit journals (APC, DOI prefix, active flag), and Chief Editor powers in every journal. |
+| Chief Editor | Everything a Handling Editor can do, for the whole journal. Also: assign or reassign editors, override quality gates on accept and the technical check gate on "Send to peer review" (audited reason), edit workflow policy (anonymity mode, minimum reviewers, desk review, SLAs, automation options), manage journal members. |
+| System Admin | User directory with activate/deactivate, availability and quotas, create and edit journals (APC, DOI prefix, active flag), and Chief Editor powers in every journal. |
 
 The manuscript page shows a status pipeline, a role-aware action bar, and tabs for Overview, Files, Reviews, Invitations, Decisions, and the immutable status audit trail.
 
@@ -151,7 +154,11 @@ actions are hidden (System Admins excepted). The backend enforces the same rule.
 | Editor invitations | `GET /editor-invitations/me`, `POST /editor-invitations/{id}/respond`, `GET/POST /manuscripts/{id}/editor-invitations`, `POST /editor-invitations/{id}/cancel` | `/editor-invitations`, banner on the manuscript page for an invited editor (read-only preview, PDF after accepting), Chief Editor tab + "Invite editor" |
 | Automated technical check | `GET /manuscripts/{id}/technical-checks` | Technical check tab (six rules, gate message if the journal requires a pass) |
 | SLA delays and sweep | `GET /journals/{id}/workflow-delays?severity=`, `POST /admin/automation/run-sweep?journal_id=` | Workflow delays panel in the editorial queue |
+| PDF metadata and journal recommendation | `POST /manuscripts/extract-metadata`, `POST /journals/recommend` | New submission form: fills empty fields from the PDF, ranks journals by similarity percent |
+| PDF preview | `GET /manuscripts/{id}/versions/{v}/download` (Bearer token, shown from a blob URL) | Files tab, review invitation page, new submission form |
+| Clear PDF and ORCID errors | `invalid_pdf_signature`, `invalid_pdf_structure`, `unextractable_pdf_text`, `file_too_large`, `empty_file`, `invalid_orcid` | Shown as plain sentences with what to do next |
+| Automation options | `PATCH /journals/{id}/workflow-config` (`auto_assign_editor`, `auto_invite_reviewers`, `auto_run_plagiarism_on_submit`, `require_technical_check_pass`, `editor_invitation_sla_days`, `reviewer_invitation_response_days`) | Journal settings |
+| Technical check override | `POST /manuscripts/{id}/advance-to-review` with `override_reason` | "Send to peer review": after `technical_check_failed`, a Chief Editor can continue with a reason |
+| Availability, quotas, ORCID | `PATCH /users/me`, `PATCH /admin/users/{id}`, `GET /orcid/{orcid}` | Profile, admin user directory |
 | Names instead of IDs | `assigned_editor_name`, `changed_by_name`, `unassigned_only=true`, `manuscript_status` on review invitations | Queue, Details, History, review invitations |
 
-Planned next: PDF metadata extraction and journal recommendation in the submission form, ORCID lookup and
-quotas in the profile, automation settings in the workflow policy.

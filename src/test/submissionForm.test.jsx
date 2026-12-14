@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import ManuscriptForm from "../pages/ManuscriptForm";
+import ManuscriptForm, { cleanExtracted } from "../pages/ManuscriptForm";
 import PdfPreview from "../components/PdfPreview";
 import { buildCandidates } from "../components/candidates";
 import { journalsApi, manuscriptsApi } from "../api/endpoints";
@@ -60,7 +60,8 @@ describe("metadata from the PDF", () => {
     manuscriptsApi.create.mockResolvedValue({ id: 7 });
     renderForm();
     pick(pdf());
-    expect(await screen.findByText("No searchable text")).toBeInTheDocument();
+    expect(await screen.findByText("No text could be read from this PDF.")).toBeInTheDocument();
+    expect(screen.getByText(/probably a scanned document/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Preview PDF" })).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Journal"), { target: { value: "1" } });
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "T" } });
@@ -68,6 +69,40 @@ describe("metadata from the PDF", () => {
     expect(await screen.findByText("Saved draft")).toBeInTheDocument();
     expect(manuscriptsApi.create).toHaveBeenCalledWith(expect.objectContaining({ abstract: "", journal_id: 1 }));
     expect(manuscriptsApi.uploadVersion).not.toHaveBeenCalled();
+  });
+});
+
+describe("PDFs from the internet (real extraction results)", () => {
+  it("tidies the suggestions so the draft can always be saved", () => {
+    const c = cleanExtracted({ title: "  LORA:\n L OW-R ANK  ", abstract: "x".repeat(25000), keywords: ["Alignment", "✦", " alignment ", "", "y".repeat(150)] });
+    expect(c.title).toBe("LORA: L OW-R ANK");
+    expect(c.abstract).toHaveLength(20000);
+    expect(c.keywords).toEqual(["Alignment"]);
+  });
+
+  it("explains missing keywords and a generated abstract in plain words", async () => {
+    manuscriptsApi.extractMetadata.mockResolvedValue({
+      ...meta,
+      title: "pone.0000217 1..8",
+      keywords: [],
+      warnings: ["No explicit Abstract section heading was detected; generated an extractive summary from document sentences.", "No explicit Keywords or Index Terms section was detected."],
+    });
+    renderForm();
+    pick(pdf());
+    const note = await screen.findByRole("status");
+    expect(note).toHaveTextContent("check them, especially the title");
+    expect(note).toHaveTextContent("No “Abstract” heading was found");
+    expect(note).toHaveTextContent("Please add 3–5 keywords");
+    expect(screen.getByText(/Not found in the PDF: type 3–5 keywords/)).toBeInTheDocument();
+  });
+
+  it("says when no journal is a strong match", async () => {
+    journalsApi.recommend.mockResolvedValue([{ journal_id: 1, slug: "a", title: "Journal of Systems", similarity_percent: 2.3, matched_keywords: [], explanation: "Low" }]);
+    renderForm();
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "P-hacking" } });
+    fireEvent.change(screen.getByLabelText(/Abstract/), { target: { value: "Statistics in science" } });
+    fireEvent.click(screen.getByRole("button", { name: "Recommend journal" }));
+    expect(await screen.findByText(/No journal is a strong match yet/)).toBeInTheDocument();
   });
 });
 
