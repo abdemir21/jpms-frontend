@@ -7,7 +7,9 @@ const sectionHref = (onHome, id) => (onHome ? `#${id}` : `/#${id}`);
 
 export function PublicHeader({ onHome = false }) {
   const { user } = useAuth();
-  const onJournals = useLocation().pathname.startsWith("/journals");
+  const { pathname } = useLocation();
+  const onJournals = pathname.startsWith("/journals");
+  const onArticles = pathname.startsWith("/articles");
   return (
     <header className="public-nav">
       <Link to="/" className="public-brand">
@@ -16,6 +18,7 @@ export function PublicHeader({ onHome = false }) {
       <nav className="public-links">
         <Link to="/" className={onHome ? "active" : ""}>Home</Link>
         <Link to="/journals" className={onJournals ? "active" : ""}>Journals</Link>
+        <Link to="/articles" className={onArticles ? "active" : ""}>Articles</Link>
         <a href={sectionHref(onHome, "about")}>About</a>
       </nav>
       <div className="row">
@@ -42,6 +45,8 @@ export function PublicFooter({ onHome = false }) {
         <Link to="/">Home</Link>
         <span>|</span>
         <Link to="/journals">Journals</Link>
+        <span>|</span>
+        <Link to="/articles">Articles</Link>
         <span>|</span>
         <a href={sectionHref(onHome, "about")}>About</a>
       </nav>

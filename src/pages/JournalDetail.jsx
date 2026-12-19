@@ -1,7 +1,30 @@
 import { Link, useLocation, useParams } from "react-router-dom";
-import { journalsApi } from "../api/endpoints";
+import { journalsApi, publicApi } from "../api/endpoints";
+import { ArticleSummary } from "./PublicReader";
 import { useAuth } from "../auth/AuthContext";
-import { ANONYMITY_LABELS, Card, ErrorAlert, Loading, useAsync } from "../components/ui";
+import { ANONYMITY_LABELS, Card, Empty, ErrorAlert, Loading, formatMoney, useAsync } from "../components/ui";
+
+function LatestArticles({ journal }) {
+  const { data } = useAsync(() => publicApi.articles({ journal_slug: journal.slug, page_size: 3 }), [journal.slug]);
+  return (
+    <Card
+      title="Latest articles"
+      className="span-2"
+      actions={
+        <>
+          <Link className="btn btn-small" to={`/journals/${journal.id}/archive`}>Archive</Link>
+          <Link className="btn btn-small" to={`/articles?journal=${journal.slug}`}>All articles</Link>
+        </>
+      }
+    >
+      {!data ? null : data.items.length === 0 ? (
+        <Empty>No articles have been published yet.</Empty>
+      ) : (
+        <div className="stack">{data.items.map((a) => <ArticleSummary key={a.id} article={a} showJournal={false} />)}</div>
+      )}
+    </Card>
+  );
+}
 
 export default function JournalDetail() {
   const { journalId } = useParams();
@@ -25,6 +48,7 @@ export default function JournalDetail() {
         </div>
         <div className="row">
           {isEditorOf(j.id) && <Link className="btn" to={`/editorial/${j.id}`}>Editorial queue</Link>}
+          <Link className="btn" to={`/journals/${j.id}/archive`}>Archive</Link>
           {isChiefOf(j.id) && <Link className="btn" to={`/journal-admin/${j.id}`}>Settings</Link>}
           {user ? (
             <Link className="btn btn-primary" to={`/manuscripts/new?journal=${j.id}`}>Submit to this journal</Link>
@@ -42,6 +66,7 @@ export default function JournalDetail() {
             {j.scope_keywords.map((k) => <span key={k} className="chip chip-static">{k}</span>)}
           </div>
         </Card>
+        <LatestArticles journal={j} />
         <Card title="Peer review policy">
           <dl className="dl">
             <dt>Review model</dt><dd>{ANONYMITY_LABELS[wf.anonymity_mode]}</dd>
@@ -61,7 +86,7 @@ export default function JournalDetail() {
         <Card title="Publication charges">
           <dl className="dl">
             <dt>APC</dt>
-            <dd>{j.apc_enabled ? `${(j.apc_amount_cents / 100).toFixed(2)} ${j.apc_currency}` : "No article processing charge"}</dd>
+            <dd>{j.apc_enabled ? formatMoney(j.apc_amount_cents, j.apc_currency) : "No article processing charge"}</dd>
             <dt>DOI prefix</dt><dd>{j.doi_prefix}</dd>
           </dl>
         </Card>
