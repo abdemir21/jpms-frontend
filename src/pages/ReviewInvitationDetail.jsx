@@ -237,7 +237,7 @@ function ReviewForm({ invitationId, onDone }) {
                 <strong>{label}</strong>
                 <div className="muted small">{hint}</div>
               </div>
-              <ScoreInput value={form[k]} onChange={(v) => setForm({ ...form, [k]: v })} />
+              <ScoreInput label={label} value={form[k]} onChange={(v) => setForm((f) => ({ ...f, [k]: v }))} />
             </div>
           ))}
         </div>

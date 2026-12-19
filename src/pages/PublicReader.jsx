@@ -292,6 +292,9 @@ export function JournalArchive() {
           ))}
         </div>
       )}
+      <p className="muted small">
+        For indexing services: <a href={publicApi.indexingUrl(journal.slug)} target="_blank" rel="noreferrer">metadata feed of published articles (JSON)</a>.
+      </p>
     </div>
   );
 }

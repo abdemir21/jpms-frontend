@@ -110,6 +110,8 @@ export const publicApi = {
   htmlUrl: (id) => `${API_URL}/public/articles/${id}/html`,
   pdfUrl: (id) => `${API_URL}/public/articles/${id}/pdf`,
   citationUrl: (id, format) => `${API_URL}/public/articles/${id}/citation?format=${format}`,
+  /** Machine-readable metadata of published articles (OAI-PMH / Crossref-style JSON) for indexing services. */
+  indexingUrl: (slug) => `${API_URL}/indexing/articles?journal_slug=${encodeURIComponent(slug)}`,
 };
 
 export const apcApi = {

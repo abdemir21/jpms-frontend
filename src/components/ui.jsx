@@ -347,11 +347,19 @@ export function KeywordInput({ value, onChange, placeholder = "Type and press En
   );
 }
 
-export function ScoreInput({ value, onChange }) {
+/** 1–5 score picker. `label` names the group for screen readers ("Originality: 4 of 5"). */
+export function ScoreInput({ value, onChange, label }) {
   return (
-    <div className="score-input">
+    <div className="score-input" role="group" aria-label={label}>
       {[1, 2, 3, 4, 5].map((n) => (
-        <button type="button" key={n} className={n === value ? "active" : ""} onClick={() => onChange(n)}>
+        <button
+          type="button"
+          key={n}
+          className={n === value ? "active" : ""}
+          aria-pressed={n === value}
+          aria-label={label ? `${label}: ${n} of 5` : `${n} of 5`}
+          onClick={() => onChange(n)}
+        >
           {n}
         </button>
       ))}
