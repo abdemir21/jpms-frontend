@@ -26,6 +26,13 @@ export const STATUS_LABELS = {
   // technical checks
   passed: "Passed",
   failed: "Failed",
+  // reference validation
+  warnings: "Warnings",
+  issues_found: "Issues found",
+  // APC invoices
+  paid: "Paid",
+  waived: "Waived",
+  refunded: "Refunded",
 };
 
 export const RECOMMENDATION_LABELS = {
@@ -62,6 +69,10 @@ export function formatDate(value, withTime = true) {
   if (!d) return "—";
   return withTime ? d.toLocaleString() : d.toLocaleDateString();
 }
+
+/** APC amounts are stored in cents: 150000, "EUR" -> "1,500.00 EUR". */
+export const formatMoney = (cents, currency = "USD") =>
+  `${((cents || 0) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
 
 export const formatBytes = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 
@@ -124,7 +135,34 @@ export const FRIENDLY_ERRORS = {
   empty_file: ["This file is empty.", "Choose the PDF again."],
   invalid_orcid: ["This ORCID iD is not valid.", "An ORCID iD has 16 characters, for example 0000-0002-1825-0097. Check for typing errors."],
   technical_check_failed: ["The technical check has not passed for the current PDF version.", "See the Technical check tab for the rules that failed."],
+  invalid_file_type: ["This file type is not accepted.", "Upload a PDF file."],
+  rate_limit_exceeded: ["Too many attempts.", "Please wait a moment before trying again."],
+  token_revoked: ["Your session has ended.", "Please log in again."],
+  email_not_verified: ["Your email address is not verified yet.", "Open the verification email (or ask for a new one on your Profile page), then try again."],
+  invalid_password_reset_token: ["This reset code is not valid.", "Check that you copied the whole code from the email, or ask for a new one."],
+  password_reset_token_already_used: ["This reset code was already used.", "Ask for a new reset email if you still need to change your password."],
+  password_reset_token_expired: ["This reset code has expired.", "Reset codes are valid for 30 minutes. Ask for a new one."],
+  invalid_email_verification_token: ["This verification code is not valid.", "Check that you copied the whole code from the email, or send a new one from your Profile page."],
+  email_verification_token_already_used: ["This verification code was already used.", "Your email may already be verified. Check your Profile page."],
+  email_verification_token_expired: ["This verification code has expired.", "Send a new one from your Profile page."],
+  issue_required_for_publication: ["Choose an issue first.", "An article must be placed in an issue before it can be published."],
+  issue_journal_mismatch: ["This issue belongs to another journal.", "Choose an issue of this manuscript's journal."],
+  issue_has_published_articles: ["This issue already has published articles.", "A published issue with articles cannot go back to draft."],
+  apc_payment_required: ["The article processing charge (APC) is not paid yet.", "The author must pay or get a waiver first. A Chief Editor can publish anyway by giving an override reason."],
+  manuscript_not_in_production: ["This manuscript is not in production.", "Start production before changing production details or publishing."],
+  duplicate_volume_number: ["A volume with this number already exists.", "Choose another volume number."],
+  duplicate_issue_number: ["An issue with this number already exists in this volume.", "Choose another issue number."],
+  duplicate_doi: ["This DOI is already in use.", "Check the journal's DOI prefix in Settings."],
+  volume_not_found: ["This volume was not found.", "Reload the page and try again."],
+  issue_not_found: ["This issue was not found.", "Reload the page and try again."],
+  article_not_found: ["This article was not found.", "It may not be published yet."],
 };
+
+/** "Please wait 42 seconds" for 429 responses (details.retry_after_seconds). */
+export function retryHint(error) {
+  const secs = error?.details?.retry_after_seconds;
+  return error?.code === "rate_limit_exceeded" && secs ? `Please wait ${secs} second${secs === 1 ? "" : "s"} before trying again.` : null;
+}
 
 export function ErrorAlert({ error, onClose }) {
   if (!error) return null;
@@ -154,7 +192,7 @@ export function ErrorAlert({ error, onClose }) {
       <div className="alert-row">
         <div>
           <strong>{friendly ? friendly[0] : error.message}</strong>
-          {friendly ? <div className="small">{friendly[1]}</div> : error.code && <span className="muted small"> ({error.code})</span>}
+          {friendly ? <div className="small">{retryHint(error) || friendly[1]}</div> : error.code && <span className="muted small"> ({error.code})</span>}
         </div>
         {onClose && (
           <button className="btn-icon" onClick={onClose} aria-label="Dismiss">

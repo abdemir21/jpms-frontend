@@ -1,10 +1,17 @@
 // One function per backend route (/api/v1): Week 1 core plus the Week 2 additions
 // (journal roles, user search, admin journals, notifications, email templates/logs, plagiarism).
-import { request, downloadFile, fetchBlob } from "./client";
+import { API_URL, request, downloadFile, fetchBlob } from "./client";
 
 export const authApi = {
   register: (data) => request("/auth/register", { method: "POST", body: data, auth: false }),
   login: (data) => request("/auth/login", { method: "POST", body: data, auth: false }),
+  /** Revokes the refresh token on the server (204). */
+  logout: (refresh_token) => request("/auth/logout", { method: "POST", body: { refresh_token }, auth: false }),
+  /** Always 202 (does not reveal whether the email exists); the token arrives by email. */
+  requestPasswordReset: (email) => request("/auth/password-reset/request", { method: "POST", body: { email }, auth: false }),
+  confirmPasswordReset: (token, new_password) => request("/auth/password-reset/confirm", { method: "POST", body: { token, new_password }, auth: false }),
+  confirmEmailVerification: (token) => request("/auth/email-verification/confirm", { method: "POST", body: { token }, auth: false }),
+  resendEmailVerification: () => request("/auth/email-verification/resend", { method: "POST" }),
 };
 
 export const usersApi = {
@@ -14,6 +21,8 @@ export const usersApi = {
   journalRoles: () => request("/users/me/journal-roles"),
   /** Chief Editors (of any active journal) and System Admins; q needs at least 2 characters. */
   search: (params) => request("/users/search", { params }),
+  /** The signed-in reviewer's workload and response statistics. */
+  reviewerStats: () => request("/users/me/reviewer-stats"),
 };
 
 export const adminJournalsApi = {
@@ -72,6 +81,52 @@ export const journalsApi = {
   updateEmailTemplate: (id, eventType, data) => request(`/journals/${id}/email-templates/${eventType}`, { method: "PUT", body: data }),
   /** SLA delays: { journal_id, total_warnings, total_overdue, items }; severity = warning | overdue. */
   workflowDelays: (id, params) => request(`/journals/${id}/workflow-delays`, { params }),
+  /** Chief Editor / System Admin: submission, decision and engagement figures. */
+  analytics: (id, params) => request(`/journals/${id}/analytics`, { params }),
+  /** Chief Editor, Handling Editor or System Admin: one row per reviewer of the journal. */
+  reviewerStats: (id) => request(`/journals/${id}/reviewer-stats`),
+  apcInvoices: (id, params) => request(`/journals/${id}/apc-invoices`, { params }),
+};
+
+export const volumesApi = {
+  list: (journalId) => request(`/journals/${journalId}/volumes`),
+  create: (journalId, data) => request(`/journals/${journalId}/volumes`, { method: "POST", body: data }),
+  update: (journalId, volumeId, data) => request(`/journals/${journalId}/volumes/${volumeId}`, { method: "PATCH", body: data }),
+  issues: (journalId, volumeId) => request(`/journals/${journalId}/volumes/${volumeId}/issues`),
+  createIssue: (journalId, volumeId, data) => request(`/journals/${journalId}/volumes/${volumeId}/issues`, { method: "POST", body: data }),
+  /** data: any of number, title, status (draft | published). */
+  updateIssue: (journalId, issueId, data) => request(`/journals/${journalId}/issues/${issueId}`, { method: "PATCH", body: data }),
+};
+
+/** Open-access reader: no login needed. */
+export const publicApi = {
+  volumes: (slug) => request(`/public/journals/${slug}/volumes`, { auth: false }),
+  issue: (slug, issueId) => request(`/public/journals/${slug}/issues/${issueId}`, { auth: false }),
+  /** params: q, journal_slug, year, page, page_size */
+  articles: (params) => request("/public/articles", { params, auth: false }),
+  article: (id) => request(`/public/articles/${id}`, { auth: false }),
+  /** format: bibtex | ris | csl-json; returns the text of the citation. */
+  citation: (id, format) => request(`/public/articles/${id}/citation`, { params: { format }, auth: false, raw: true }).then((r) => r.text()),
+  htmlUrl: (id) => `${API_URL}/public/articles/${id}/html`,
+  pdfUrl: (id) => `${API_URL}/public/articles/${id}/pdf`,
+  citationUrl: (id, format) => `${API_URL}/public/articles/${id}/citation?format=${format}`,
+};
+
+export const apcApi = {
+  forManuscript: (manuscriptId) => request(`/manuscripts/${manuscriptId}/apc-invoice`),
+  /** Chief Editor / System Admin; data: { amount_cents?, currency? } (journal defaults otherwise). */
+  issue: (manuscriptId, data = {}) => request(`/manuscripts/${manuscriptId}/apc-invoice`, { method: "POST", body: data }),
+  get: (id) => request(`/apc-invoices/${id}`),
+  pay: (id, note) => request(`/apc-invoices/${id}/pay`, { method: "POST", body: { note } }),
+  receipt: (id) => request(`/apc-invoices/${id}/receipt`),
+  requestWaiver: (id, reason) => request(`/apc-invoices/${id}/waiver-request`, { method: "POST", body: { reason } }),
+  waive: (id, waiver_reason) => request(`/apc-invoices/${id}/waive`, { method: "POST", body: { waiver_reason } }),
+  refund: (id, refund_reason) => request(`/apc-invoices/${id}/refund`, { method: "POST", body: { refund_reason } }),
+};
+
+export const referenceChecksApi = {
+  run: (manuscriptId, versionNumber) => request(`/manuscripts/${manuscriptId}/versions/${versionNumber}/reference-checks`, { method: "POST" }),
+  list: (manuscriptId, params) => request(`/manuscripts/${manuscriptId}/reference-checks`, { params }),
 };
 
 export const automationApi = {
@@ -81,7 +136,8 @@ export const automationApi = {
 
 export const manuscriptsApi = {
   create: (data) => request("/manuscripts", { method: "POST", body: data }),
-  mine: (params) => request("/manuscripts", { params }),
+  /** Own submissions plus those the user co-authors (read-only for co-authors). */
+  mine: (params) => request("/manuscripts/me", { params }),
   get: (id) => request(`/manuscripts/${id}`),
   update: (id, data) => request(`/manuscripts/${id}`, { method: "PATCH", body: data }),
   versions: (id) => request(`/manuscripts/${id}/versions`),
@@ -114,6 +170,11 @@ export const manuscriptsApi = {
   technicalChecks: (id, params) => request(`/manuscripts/${id}/technical-checks`, { params }),
   /** Chief Editors / System Admins only. */
   recommendedEditors: (id, params) => request(`/manuscripts/${id}/recommended-editors`, { params }),
+  /** accepted -> production; data: { note?, issue_id?, page_range? }. Runs a reference check too. */
+  startProduction: (id, data) => request(`/manuscripts/${id}/production`, { method: "POST", body: data }),
+  updateProduction: (id, data) => request(`/manuscripts/${id}/production`, { method: "PATCH", body: data }),
+  /** production -> published (mints the DOI); data: { note?, issue_id?, page_range?, override_reason? }. */
+  publish: (id, data) => request(`/manuscripts/${id}/publish`, { method: "POST", body: data }),
 };
 
 export const reviewsApi = {
