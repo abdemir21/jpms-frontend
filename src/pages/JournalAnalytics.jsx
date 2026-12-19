@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useAuth } from "../auth/AuthContext";
 import { journalsApi, usersApi } from "../api/endpoints";
 import JournalAdminNav from "../components/JournalAdminNav";
 import { Card, Empty, ErrorAlert, Loading, StatusBadge, formatDate, useAsync } from "../components/ui";
@@ -21,6 +22,21 @@ function Stat({ label, value, hint }) {
   );
 }
 
+/** [FE] 52: switch journal when the user manages several (same page, other journal). */
+function JournalSwitcher({ journalId }) {
+  const auth = useAuth();
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  // Analytics is for Chief Editors; reviewer statistics also for Handling Editors.
+  const options = (pathname.endsWith("/analytics") ? auth?.chiefJournals : auth?.editorJournals) || [];
+  if (options.length < 2) return null;
+  return (
+    <select aria-label="Journal" value={journalId} onChange={(e) => navigate(pathname.replace(/journal-admin\/\d+/, `journal-admin/${e.target.value}`))}>
+      {options.map((j) => <option key={j.id} value={j.id}>{j.title}</option>)}
+    </select>
+  );
+}
+
 function JournalPage({ title, intro, children }) {
   const { journalId } = useParams();
   const { data: journal, loading, error } = useAsync(() => journalsApi.get(journalId), [journalId]);
@@ -34,6 +50,7 @@ function JournalPage({ title, intro, children }) {
           <h1>{title}</h1>
           <p className="muted">{intro}</p>
         </div>
+        <JournalSwitcher journalId={String(journal.id)} />
       </header>
       <JournalAdminNav journal={journal} />
       {children(journal)}

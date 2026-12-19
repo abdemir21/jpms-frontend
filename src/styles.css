@@ -557,3 +557,4 @@ textarea { resize: vertical; }
 .error-text { color: var(--danger); }
 .pill-muted { background: var(--surface-2); color: var(--muted); border: 1px dashed var(--border); }
 .doi { gap: 6px; }
+.issue-articles { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 2px; }

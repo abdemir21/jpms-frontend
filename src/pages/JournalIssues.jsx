@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
-import { journalsApi, volumesApi } from "../api/endpoints";
+import { fetchAll, journalsApi, volumesApi } from "../api/endpoints";
 import JournalAdminNav from "../components/JournalAdminNav";
 import { Card, Empty, ErrorAlert, Field, Loading, Modal, StatusBadge, SuccessAlert, formatDate, useAsync } from "../components/ui";
 
@@ -15,6 +15,14 @@ export async function loadVolumesWithIssues(journalId) {
   return withIssues.sort((a, b) => b.year - a.year || b.number - a.number);
 }
 
+/** Accepted, in-production and published manuscripts of the journal (the production pipeline). */
+async function loadPipeline(journalId) {
+  const byStatus = await Promise.all(
+    ["accepted", "production", "published"].map((status) => fetchAll((p) => journalsApi.manuscripts(journalId, p), { status }).catch(() => []))
+  );
+  return byStatus.flat();
+}
+
 export const issueLabel = (v, i) => `Vol. ${v.number} (${v.year}), No. ${i.number}${i.title ? ` — ${i.title}` : ""}`;
 
 export default function JournalIssues() {
@@ -22,6 +30,7 @@ export default function JournalIssues() {
   const { isChiefOf } = useAuth();
   const { data: journal, loading: jl, error: je } = useAsync(() => journalsApi.get(journalId), [journalId]);
   const { data: volumes, loading, error, reload } = useAsync(() => loadVolumesWithIssues(journalId), [journalId]);
+  const { data: pipeline } = useAsync(() => loadPipeline(journalId), [journalId]);
   const [modal, setModal] = useState(null); // { kind: "volume" | "issue", volume?, item? }
   const [actionError, setActionError] = useState(null);
   const [message, setMessage] = useState(null);
@@ -30,9 +39,18 @@ export default function JournalIssues() {
   if (je) return <ErrorAlert error={je} />;
   const canEdit = isChiefOf(journal.id);
 
+  const articlesIn = (issueId) => (pipeline || []).filter((m) => m.issue_id === issueId);
+
   const setIssueStatus = async (volume, issue, status) => {
     const verb = status === "published" ? "Publish" : "Move back to draft";
-    if (!window.confirm(`${verb}: ${issueLabel(volume, issue)}?`)) return;
+    let warning = "";
+    if (status === "published") {
+      const articles = articlesIn(issue.id);
+      const notReady = articles.filter((m) => m.status !== "published").length;
+      if (articles.length === 0) warning = "\n\nThis issue has no articles yet. It will appear empty in the public archive.";
+      else if (notReady) warning = `\n\n${notReady} article(s) in this issue are not published yet. Readers will only see them after each article is published.`;
+    }
+    if (!window.confirm(`${verb}: ${issueLabel(volume, issue)}?${warning}`)) return;
     setActionError(null);
     setMessage(null);
     try {
@@ -64,6 +82,7 @@ export default function JournalIssues() {
         {canEdit && <button className="btn btn-primary" onClick={() => setModal({ kind: "volume" })}>+ New volume</button>}
       </header>
       <JournalAdminNav journal={journal} />
+      <ProductionList items={(pipeline || []).filter((m) => m.status !== "published")} volumes={volumes || []} />
       <SuccessAlert message={message} onClose={() => setMessage(null)} />
       <ErrorAlert error={error || actionError} onClose={() => setActionError(null)} />
       {loading ? (
@@ -90,13 +109,14 @@ export default function JournalIssues() {
               ) : (
                 <div className="table-wrap">
                   <table className="table">
-                    <thead><tr><th>No.</th><th>Title</th><th>Status</th><th>Published</th><th /></tr></thead>
+                    <thead><tr><th>No.</th><th>Title</th><th>Status</th><th>Articles</th><th>Published</th><th /></tr></thead>
                     <tbody>
                       {v.issues.map((i) => (
                         <tr key={i.id}>
                           <td>{i.number}</td>
                           <td>{i.title || <span className="muted">—</span>}</td>
                           <td><StatusBadge status={i.status} /></td>
+                          <td><IssueArticles articles={articlesIn(i.id)} loaded={!!pipeline} /></td>
                           <td className="muted small">{i.published_at ? formatDate(i.published_at, false) : "—"}</td>
                           <td className="right row end">
                             {i.status === "published" && (
@@ -126,6 +146,60 @@ export default function JournalIssues() {
       {modal?.kind === "volume" && <VolumeModal journalId={journal.id} volume={modal.item} onClose={() => setModal(null)} onDone={done} />}
       {modal?.kind === "issue" && <IssueModal journalId={journal.id} volume={modal.volume} issue={modal.item} onClose={() => setModal(null)} onDone={done} />}
     </div>
+  );
+}
+
+/** Articles placed in one issue, sorted by page range. */
+function IssueArticles({ articles, loaded }) {
+  if (!loaded) return <span className="muted small">…</span>;
+  if (articles.length === 0) return <span className="muted small">No articles yet</span>;
+  const sorted = [...articles].sort((a, b) => (parseInt(a.page_range, 10) || 0) - (parseInt(b.page_range, 10) || 0));
+  return (
+    <ol className="issue-articles small">
+      {sorted.map((m) => (
+        <li key={m.id}>
+          <Link to={`/manuscripts/${m.id}`}>{m.title}</Link>
+          {m.page_range && <span className="muted"> · pp. {m.page_range}</span>}
+          {m.status !== "published" && <span className="pill small">{m.status === "production" ? "In production" : "Accepted"}</span>}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** [FE] 46: accepted and in-production manuscripts, so the editor sees what still has to be published. */
+function ProductionList({ items, volumes }) {
+  if (items.length === 0) return null;
+  const issueName = (id) => {
+    for (const v of volumes) {
+      const i = v.issues.find((x) => x.id === id);
+      if (i) return issueLabel(v, i);
+    }
+    return id ? `Issue #${id}` : null;
+  };
+  return (
+    <Card title={`Production (${items.length})`}>
+      <p className="muted small">Accepted articles waiting for production, and articles in production. Open one to choose its issue, upload the final PDF and publish it.</p>
+      <div className="table-wrap">
+        <table className="table">
+          <thead><tr><th>#</th><th>Title</th><th>Status</th><th>Issue</th><th>Pages</th><th /></tr></thead>
+          <tbody>
+            {items.map((m) => (
+              <tr key={m.id}>
+                <td className="muted">{m.id}</td>
+                <td>{m.title}</td>
+                <td><StatusBadge status={m.status} /></td>
+                <td>{issueName(m.issue_id) || <span className="muted">Not chosen</span>}</td>
+                <td>{m.page_range || "—"}</td>
+                <td className="right">
+                  <Link className="btn btn-small btn-primary" to={`/manuscripts/${m.id}`}>{m.status === "accepted" ? "Start production" : "Open"}</Link>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
   );
 }
 
