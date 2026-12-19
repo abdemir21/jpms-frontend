@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { reviewsApi } from "../api/endpoints";
+import { MyReviewerStats } from "./JournalAnalytics";
 import { Empty, ErrorAlert, Loading, Pagination, StatusBadge, formatDate, parseDate, useAsync } from "../components/ui";
 
 const TABS = [
@@ -25,6 +26,7 @@ export default function ReviewInvitations() {
           <p className="muted">Manuscripts editors have invited you to review.</p>
         </div>
       </header>
+      <MyReviewerStats />
       <nav className="tabs">
         {TABS.map(([k, label]) => (
           <button key={k} className={status === k ? "active" : ""} onClick={() => { setStatus(k); setPage(1); }}>{label}</button>

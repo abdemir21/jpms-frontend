@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { journalsApi, usersApi } from "../api/endpoints";
+import JournalAdminNav from "../components/JournalAdminNav";
 import { ANONYMITY_LABELS, Card, Empty, ErrorAlert, Field, Loading, Modal, Pagination, ROLE_LABELS, SuccessAlert, formatDate, useAsync } from "../components/ui";
 
 /** Chief Editor / System Admin: workflow config + per-journal role assignments. */
@@ -18,6 +19,7 @@ export default function JournalAdmin() {
           <p className="muted">Workflow policy and editorial team for {journal.title}.</p>
         </div>
       </header>
+      <JournalAdminNav journal={journal} />
       <div className="grid-2 align-start">
         <WorkflowConfig journalId={journal.id} />
         <Members journalId={journal.id} />
@@ -291,7 +293,7 @@ const EVENT_LABELS = {
   decision_issued: "Decision issued",
   revision_submitted: "Revision submitted",
   manuscript_withdrawn: "Manuscript withdrawn",
-  // Sprint 3 automation events (editor invitations, plagiarism alerts, reminders); "manuscript_published" is not sent until publishing (Sprint 4).
+  // Sprint 3 automation events (editor invitations, plagiarism alerts, reminders) and the Sprint 4 publication email.
   editor_invited: "Editor invited",
   plagiarism_flagged: "Plagiarism flagged",
   reviews_quorum_reached: "Required reviews completed",

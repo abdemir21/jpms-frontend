@@ -90,6 +90,7 @@ function QuickActions({ actions }) {
 /* ---------- author / reviewer view ---------- */
 
 function AuthorDashboard() {
+  const { user } = useAuth();
   const { data, loading, error } = useAsync(async () => {
     const [mine, pending, notifications] = await Promise.all([
       manuscriptsApi.mine({ page_size: 100 }),
@@ -105,8 +106,10 @@ function AuthorDashboard() {
 
   const { mine, pending, notifications } = data;
   const recent = [...mine].sort(byNewest).slice(0, 5);
-  const revisions = mine.filter((m) => m.status === "revision_requested");
-  const drafts = mine.filter((m) => m.status === "draft");
+  // Only the submitting author can act on revisions and drafts (co-authored manuscripts are read-only).
+  const own = mine.filter((m) => m.submitter_id === user?.id);
+  const revisions = own.filter((m) => m.status === "revision_requested");
+  const drafts = own.filter((m) => m.status === "draft");
   const notes = [
     ...notifications.map((n) => [n.entity_type === "manuscript" && n.entity_id ? `/manuscripts/${n.entity_id}` : "/notifications", `${n.title}: ${n.body}`]),
     ...pending.items.map((inv) => [`/reviews/${inv.id}`, `Review invitation: “${inv.manuscript_title}” — due ${formatDate(inv.due_at, false)}.`]),

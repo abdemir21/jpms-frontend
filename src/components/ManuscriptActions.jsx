@@ -5,6 +5,7 @@ import { useAuth } from "../auth/AuthContext";
 import { ErrorAlert, Field, Modal, RECOMMENDATION_LABELS, ROLE_LABELS } from "./ui";
 import { isManuscriptAuthor, reviewerConflict } from "./coi";
 import { CandidateDetails, CandidateSelect, buildCandidates } from "./candidates";
+import { issueLabel, loadVolumesWithIssues } from "../pages/JournalIssues";
 
 /* Generic modal: optional textarea + confirm. */
 function ConfirmModal({ title, description, textLabel, textRequired, confirmLabel, danger, onConfirm, onClose }) {
@@ -43,7 +44,7 @@ function ConfirmModal({ title, description, textLabel, textRequired, confirmLabe
   );
 }
 
-function UploadModal({ manuscript, revision, onDone, onClose }) {
+function UploadModal({ manuscript, revision, cameraReady, onDone, onClose }) {
   const [file, setFile] = useState(null);
   const [response, setResponse] = useState("");
   const [error, setError] = useState(null);
@@ -63,8 +64,9 @@ function UploadModal({ manuscript, revision, onDone, onClose }) {
     }
   };
   return (
-    <Modal title={`Upload PDF v${manuscript.current_version_number + 1}`} onClose={onClose}>
+    <Modal title={`${cameraReady ? "Upload final (camera-ready) PDF" : "Upload PDF"} v${manuscript.current_version_number + 1}`} onClose={onClose}>
       <form onSubmit={go} className="stack">
+        {cameraReady && <p className="muted small">The newest PDF version is the one readers get when the article is published.</p>}
         <ErrorAlert error={error} />
         <Field label="PDF file" hint="application/pdf, max 20 MB">
           <input type="file" accept="application/pdf" required onChange={(e) => setFile(e.target.files[0])} />
@@ -424,6 +426,157 @@ function DecisionModal({ manuscript, isChief, minReviewers, completedReviews, re
 
 /* ------------------------------------------------------------------ */
 
+
+/* ---------- Production & publication ([FE] 46, backend 13a/13c) ---------- */
+
+/** Issue picker for the manuscript's journal: draft and published issues, grouped by volume. */
+function IssueSelect({ journalId, value, onChange, required }) {
+  const [volumes, setVolumes] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    loadVolumesWithIssues(journalId).then(setVolumes).catch(setError);
+  }, [journalId]);
+  if (error) return <ErrorAlert error={error} />;
+  const empty = volumes && volumes.every((v) => v.issues.length === 0);
+  return (
+    <Field label={`Issue${required ? "" : " (optional)"}`} hint={empty ? "This journal has no issues yet. A Chief Editor creates them under Settings → Volumes & issues." : "The article appears in this issue once published."}>
+      <select value={value} onChange={(e) => onChange(e.target.value)} required={required} disabled={!volumes}>
+        <option value="">{volumes ? "— Choose an issue —" : "Loading issues…"}</option>
+        {(volumes || []).filter((v) => v.issues.length).map((v) => (
+          <optgroup key={v.id} label={`Volume ${v.number} (${v.year})${v.title ? ` — ${v.title}` : ""}`}>
+            {v.issues.map((i) => (
+              <option key={i.id} value={i.id}>{issueLabel(v, i)}{i.status === "draft" ? " (draft issue)" : ""}</option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+    </Field>
+  );
+}
+
+const PAGE_RANGE_HINT = "For example 1-14 or e1024";
+
+/** mode "start": accepted -> production; mode "edit": change issue / pages while in production. */
+function ProductionModal({ manuscript: m, mode, onDone, onClose }) {
+  const starting = mode === "start";
+  const [issueId, setIssueId] = useState(m.issue_id ? String(m.issue_id) : "");
+  const [pageRange, setPageRange] = useState(m.page_range || "");
+  const [note, setNote] = useState("");
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const go = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    const data = { issue_id: issueId ? Number(issueId) : null, page_range: pageRange.trim() || null };
+    try {
+      if (starting) await manuscriptsApi.startProduction(m.id, { ...data, note: note.trim() || null });
+      else await manuscriptsApi.updateProduction(m.id, data);
+      onDone();
+      onClose();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal title={starting ? "Start production" : "Production details"} onClose={onClose}>
+      <form onSubmit={go} className="stack">
+        {starting && (
+          <p className="muted">
+            Production prepares the accepted manuscript for publication: choose the issue and pages, and upload the final PDF if needed.
+            A reference check runs automatically.
+          </p>
+        )}
+        <ErrorAlert error={error} />
+        <IssueSelect journalId={m.journal_id} value={issueId} onChange={setIssueId} />
+        <Field label="Pages (optional)" hint={PAGE_RANGE_HINT}><input value={pageRange} maxLength={64} onChange={(e) => setPageRange(e.target.value)} /></Field>
+        {starting && <Field label="Note (optional)"><textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></Field>}
+        <div className="row end">
+          <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
+          <button className="btn btn-primary" disabled={busy}>{busy ? "Saving…" : starting ? "Start production" : "Save"}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/** production -> published. The backend mints the DOI; APC must be paid/waived unless a Chief Editor overrides. */
+function PublishModal({ manuscript: m, journal, isChief, onDone, onClose }) {
+  const [issueId, setIssueId] = useState(m.issue_id ? String(m.issue_id) : "");
+  const [pageRange, setPageRange] = useState(m.page_range || "");
+  const [note, setNote] = useState("");
+  const [override, setOverride] = useState("");
+  const [needsOverride, setNeedsOverride] = useState(false);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [published, setPublished] = useState(null);
+  const go = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await manuscriptsApi.publish(m.id, {
+        issue_id: issueId ? Number(issueId) : null,
+        page_range: pageRange.trim() || null,
+        note: note.trim() || null,
+        override_reason: needsOverride && override.trim() ? override.trim() : null,
+      });
+      setPublished(res);
+    } catch (err) {
+      if (err.code === "apc_payment_required" && isChief) setNeedsOverride(true);
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const finish = () => {
+    onDone();
+    onClose();
+  };
+  if (published) {
+    return (
+      <Modal title="Article published" onClose={finish}>
+        <div className="stack">
+          <div className="alert alert-success">The article is now open access. The author has been notified.</div>
+          <dl className="dl">
+            <dt>DOI</dt><dd>{published.doi ? <a href={`https://doi.org/${published.doi}`} target="_blank" rel="noreferrer">{published.doi}</a> : "—"}</dd>
+            {published.page_range && (<><dt>Pages</dt><dd>{published.page_range}</dd></>)}
+          </dl>
+          <div className="row end">
+            <Link className="btn" to={`/articles/${m.id}`}>View public article</Link>
+            <button type="button" className="btn btn-primary" onClick={finish}>Done</button>
+          </div>
+        </div>
+      </Modal>
+    );
+  }
+  return (
+    <Modal title="Publish article" onClose={onClose}>
+      <form onSubmit={go} className="stack">
+        <p className="muted">
+          Publishing makes the article public (HTML, PDF and citations) and gives it a DOI under the prefix <code>{journal?.doi_prefix || "—"}</code>. This cannot be undone.
+        </p>
+        {journal?.apc_enabled && !needsOverride && <p className="muted small">This journal charges an APC: it must be paid or waived before publishing.</p>}
+        <ErrorAlert error={error} />
+        <IssueSelect journalId={m.journal_id} value={issueId} onChange={setIssueId} required />
+        <Field label="Pages (optional)" hint={PAGE_RANGE_HINT}><input value={pageRange} maxLength={64} onChange={(e) => setPageRange(e.target.value)} /></Field>
+        <Field label="Note (optional)"><textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+        {needsOverride && (
+          <Field label="Override reason (Chief Editor)" hint="Publish without a paid or waived APC. The reason is stored in the audit history.">
+            <textarea rows={3} required maxLength={2000} value={override} onChange={(e) => setOverride(e.target.value)} />
+          </Field>
+        )}
+        <div className="row end">
+          <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
+          <button className="btn btn-primary" disabled={busy}>{busy ? "Publishing…" : needsOverride ? "Publish with override" : "Publish"}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 const TERMINAL = ["published", "rejected", "withdrawn"];
 // Mirrors the backend state machine: production can only move to published, so it cannot be withdrawn.
 const WITHDRAWABLE = ["draft", "submitted", "desk_review", "under_review", "revision_requested", "accepted"];
@@ -472,6 +625,14 @@ export default function ManuscriptActions({ manuscript: m, journal, viewer, invi
       buttons.push(<button key="inv" className="btn" onClick={() => setModal("invite")}>Invite reviewer</button>);
       buttons.push(<button key="dec" className="btn btn-primary" onClick={() => setModal("decision")}>Make decision</button>);
     }
+    if (m.status === "accepted") {
+      buttons.push(<button key="prod" className="btn btn-primary" onClick={() => setModal("production")}>Start production</button>);
+    }
+    if (m.status === "production") {
+      buttons.push(<button key="prod-edit" className="btn" onClick={() => setModal("production-edit")}>Issue & pages</button>);
+      buttons.push(<button key="final" className="btn" onClick={() => setModal("upload-final")}>Upload final PDF</button>);
+      buttons.push(<button key="pub" className="btn btn-primary" onClick={() => setModal("publish")}>Publish</button>);
+    }
   }
 
   if (buttons.length === 0) return null;
@@ -481,6 +642,10 @@ export default function ManuscriptActions({ manuscript: m, journal, viewer, invi
       <div className="action-bar">{buttons}</div>
       {modal === "upload" && <UploadModal manuscript={m} onDone={onChange} onClose={close} />}
       {modal === "upload-revision" && <UploadModal manuscript={m} revision onDone={onChange} onClose={close} />}
+      {modal === "upload-final" && <UploadModal manuscript={m} cameraReady onDone={onChange} onClose={close} />}
+      {modal === "production" && <ProductionModal manuscript={m} mode="start" onDone={onChange} onClose={close} />}
+      {modal === "production-edit" && <ProductionModal manuscript={m} mode="edit" onDone={onChange} onClose={close} />}
+      {modal === "publish" && <PublishModal manuscript={m} journal={journal} isChief={isChief} onDone={onChange} onClose={close} />}
       {modal === "submit" && (
         <ConfirmModal title="Submit manuscript" description="After submission the draft can no longer be edited. The editorial office will be notified." textLabel="Cover note (optional)" confirmLabel="Submit" onConfirm={(n) => manuscriptsApi.submit(m.id, n).then(onChange)} onClose={close} />
       )}

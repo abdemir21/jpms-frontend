@@ -6,6 +6,8 @@ import ManuscriptActions from "../components/ManuscriptActions";
 import PdfPreview from "../components/PdfPreview";
 import PlagiarismPanel from "../components/PlagiarismPanel";
 import TechnicalChecksPanel from "../components/TechnicalChecksPanel";
+import ReferenceChecksPanel from "../components/ReferenceChecksPanel";
+import ApcPanel from "../components/ApcPanel";
 import { EditorInvitationCard, useEditorInvitationAnswer } from "./EditorInvitations";
 import { isManuscriptAuthor } from "../components/coi";
 import {
@@ -58,6 +60,8 @@ export default function ManuscriptDetail() {
     const conflicted = !isAdmin && isManuscriptAuthor(m, user);
     const isChief = isChiefOf(m.journal_id) && !conflicted;
     const isEditor = isChief || (m.assigned_editor_id === user.id && !conflicted);
+    // A registered co-author (not the submitter) follows the manuscript read-only.
+    const isCoAuthor = !isOwner && isManuscriptAuthor(m, user);
     // An editor with a pending editor invitation gets a read-only preview (no PDF until accepted).
     const mayBeInvited = !isOwner && !isEditor && !isAdmin && !!isEditorOf?.(m.journal_id);
     const [journal, versions, history, reviews, decisions, invitations, editorInvitations, myPending] = await Promise.all([
@@ -65,7 +69,7 @@ export default function ManuscriptDetail() {
       optional(manuscriptsApi.versions(m.id)),
       optional(manuscriptsApi.statusHistory(m.id)),
       optional(reviewsApi.reviewsFor(m.id)),
-      isOwner || isEditor ? optional(decisionsApi.list(m.id)) : Promise.resolve(null),
+      isOwner || isCoAuthor || isEditor ? optional(decisionsApi.list(m.id)) : Promise.resolve(null),
       isEditor ? optional(reviewsApi.invitationsFor(m.id)) : Promise.resolve(null),
       isChief ? optional(editorInvitationsApi.forManuscript(m.id)) : Promise.resolve(null),
       mayBeInvited ? optional(editorInvitationsApi.mine({ status: "pending", page_size: 100 })) : Promise.resolve(null),
@@ -82,7 +86,15 @@ export default function ManuscriptDetail() {
       invitations,
       editorInvitations,
       pendingInvite,
-      viewer: { isChief, isEditor, isOwner, conflicted, invitedEditor: !!pendingInvite, isReviewer: !isOwner && !isEditor && !conflicted && !pendingInvite },
+      viewer: {
+        isChief,
+        isEditor,
+        isOwner,
+        isCoAuthor,
+        conflicted,
+        invitedEditor: !!pendingInvite,
+        isReviewer: !isOwner && !isCoAuthor && !isEditor && !conflicted && !pendingInvite,
+      },
     };
   }, [manuscriptId, user.id]);
   const answer = useEditorInvitationAnswer(reload);
@@ -104,6 +116,7 @@ export default function ManuscriptDetail() {
     editorInvitations && ["editor-invitations", `Editor invitations (${editorInvitations.length})`],
     decisions && ["decisions", `Decisions (${decisions.length})`],
     viewer.isEditor && ["plagiarism", "Plagiarism"],
+    viewer.isEditor && m.current_version_number > 0 && m.status !== "draft" && ["references", "References"],
     history && ["history", "History"],
   ].filter(Boolean);
   // Fall back to Overview if the selected tab is not available for this viewer/manuscript.
@@ -134,7 +147,7 @@ export default function ManuscriptDetail() {
       <header className="page-header">
         <div>
           <div className="breadcrumbs">
-            {viewer.isOwner ? <Link to="/manuscripts">My submissions</Link> : viewer.isEditor ? <Link to={`/editorial/${m.journal_id}`}>Editorial queue</Link> : viewer.invitedEditor ? <Link to="/editor-invitations">Editor invitations</Link> : <Link to="/reviews">Review invitations</Link>}
+            {viewer.isOwner || viewer.isCoAuthor ? <Link to="/manuscripts">My submissions</Link> : viewer.isEditor ? <Link to={`/editorial/${m.journal_id}`}>Editorial queue</Link> : viewer.invitedEditor ? <Link to="/editor-invitations">Editor invitations</Link> : <Link to="/reviews">Review invitations</Link>}
             {" / "}#{m.id}
           </div>
           <h1 className="serif">{m.title}</h1>
@@ -165,6 +178,20 @@ export default function ManuscriptDetail() {
       {viewer.conflicted && isChiefOf(m.journal_id) && (
         <div className="alert alert-info">
           You are an author of this manuscript, so editorial actions are not available to you here (conflict of interest).
+        </div>
+      )}
+
+      {viewer.isCoAuthor && (
+        <div className="alert alert-info">
+          You are a co-author of this manuscript. You can follow its progress, files, reviews and decisions; only the submitting author can make changes.
+        </div>
+      )}
+
+      {m.status === "published" && (
+        <div className="alert alert-success">
+          Published{m.published_at ? ` on ${formatDate(m.published_at, false)}` : ""}
+          {m.doi && <> with DOI <a href={`https://doi.org/${m.doi}`} target="_blank" rel="noreferrer">{m.doi}</a></>}.{" "}
+          <Link to={`/articles/${m.id}`}>Open the public article page</Link>
         </div>
       )}
 
@@ -231,9 +258,15 @@ export default function ManuscriptDetail() {
                   <dd>{m.assigned_editor_id ? (m.assigned_editor_name || `User #${m.assigned_editor_id}`) : "Unassigned"}</dd>
                 </>
               )}
-              {m.doi && (<><dt>DOI</dt><dd>{m.doi}</dd></>)}
+              {m.issue_id && (<><dt>Issue</dt><dd>#{m.issue_id}{(viewer.isChief || viewer.isEditor) && <> · <Link to={`/journal-admin/${m.journal_id}/issues`}>Volumes & issues</Link></>}</dd></>)}
+              {m.page_range && (<><dt>Pages</dt><dd>{m.page_range}</dd></>)}
+              {m.published_at && (<><dt>Published</dt><dd>{formatDate(m.published_at)}</dd></>)}
+              {m.doi && (<><dt>DOI</dt><dd><a href={`https://doi.org/${m.doi}`} target="_blank" rel="noreferrer">{m.doi}</a></dd></>)}
             </dl>
           </Card>
+          {(viewer.isOwner || viewer.isChief) && (
+            <ApcPanel manuscript={m} journal={journal} isPayer={viewer.isOwner} isChief={viewer.isChief} className="span-2" />
+          )}
         </div>
       )}
 
@@ -329,6 +362,8 @@ export default function ManuscriptDetail() {
       {tab === "plagiarism" && <PlagiarismPanel manuscript={m} journal={journal} />}
 
       {tab === "technical" && <TechnicalChecksPanel manuscript={m} journal={journal} />}
+
+      {tab === "references" && <ReferenceChecksPanel manuscript={m} />}
 
       {tab === "editor-invitations" && (
         <EditorInvitationsTab invitations={editorInvitations} onChange={reload} />

@@ -45,6 +45,11 @@ export default function EditorialQueue() {
             {isChiefOf(journal.id) ? "All submitted manuscripts in this journal." : "Manuscripts assigned to you as handling editor."} · Role: {roleIn(journal.id) === "chief_editor" ? "Chief Editor" : "Handling Editor"}
           </p>
         </div>
+        <div className="row wrap">
+          <Link className="btn" to={`/journal-admin/${journal.id}/issues`}>Volumes & issues</Link>
+          <Link className="btn" to={`/journal-admin/${journal.id}/reviewers`}>Reviewer statistics</Link>
+          {isChiefOf(journal.id) && <Link className="btn" to={`/journal-admin/${journal.id}/analytics`}>Analytics</Link>}
+        </div>
       </header>
 
       <WorkflowDelays journalId={journal.id} isChief={isChiefOf(journal.id)} onSweep={reload} />

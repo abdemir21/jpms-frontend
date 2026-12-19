@@ -7,7 +7,7 @@ import { Empty, ErrorAlert, Loading, Pagination, STATUS_LABELS, StatusBadge, for
 const MANUSCRIPT_STATUSES = ["draft", "submitted", "desk_review", "under_review", "revision_requested", "accepted", "production", "published", "rejected", "withdrawn"];
 
 export default function MyManuscripts() {
-  const { journals } = useAuth();
+  const { journals, user } = useAuth();
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState("");
   const [journalId, setJournalId] = useState("");
@@ -22,7 +22,7 @@ export default function MyManuscripts() {
       <header className="page-header">
         <div>
           <h1>My submissions</h1>
-          <p className="muted">Manuscripts you created as submitting author.</p>
+          <p className="muted">Manuscripts you submitted, and manuscripts that list you as a co-author (read-only).</p>
         </div>
         <Link to="/manuscripts/new" className="btn btn-primary">+ New submission</Link>
       </header>
@@ -53,7 +53,10 @@ export default function MyManuscripts() {
               {data.items.map((m) => (
                 <tr key={m.id}>
                   <td className="muted">{m.id}</td>
-                  <td><Link to={`/manuscripts/${m.id}`}>{m.title}</Link></td>
+                  <td>
+                    <Link to={`/manuscripts/${m.id}`}>{m.title}</Link>
+                    {m.submitter_id !== user.id && <span className="pill small" title="You are listed as a co-author">Co-author</span>}
+                  </td>
                   <td>{journalName(m.journal_id)}</td>
                   <td><StatusBadge status={m.status} /></td>
                   <td>{m.current_version_number ? `v${m.current_version_number}` : "—"}</td>
