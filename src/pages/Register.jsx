@@ -5,6 +5,7 @@ import { authApi } from "../api/endpoints";
 import { ErrorAlert } from "../components/ui";
 import Icon from "../components/icons";
 import { AuthShell, IconInput } from "./Login";
+import { PasswordChecklist, isStrongPassword } from "../auth/passwordPolicy";
 
 export default function Register() {
   const { login } = useAuth();
@@ -49,9 +50,10 @@ export default function Register() {
           type={showPw ? "text" : "password"}
           required
           minLength={8}
+          maxLength={128}
           value={form.password}
           onChange={set("password")}
-          placeholder="Password (min. 8 characters)"
+          placeholder="Password"
           aria-label="Password"
           autoComplete="new-password"
           trailing={
@@ -60,8 +62,9 @@ export default function Register() {
             </button>
           }
         />
+        <PasswordChecklist password={form.password} email={form.email} />
         <IconInput icon="book" value={form.affiliation} onChange={set("affiliation")} placeholder="Affiliation (optional)" aria-label="Affiliation" />
-        <button className="btn btn-primary btn-block btn-lg" disabled={busy}>
+        <button className="btn btn-primary btn-block btn-lg" disabled={busy || !isStrongPassword(form.password, form.email)}>
           {busy ? "Creating account…" : "Create Account"}
         </button>
       </form>

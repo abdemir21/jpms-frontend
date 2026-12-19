@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useState } from "react";
 import { useAuth } from "../auth/AuthContext";
 import { orcidApi, usersApi } from "../api/endpoints";
@@ -71,7 +72,9 @@ export default function Profile() {
       <header className="page-header">
         <div>
           <h1>My profile</h1>
-          <p className="muted">{user.email} · User ID <strong>#{user.id}</strong> · Member since {formatDate(user.created_at, false)}</p>
+          <p className="muted">{user.email}{" "}
+            {user.is_email_verified ? <span className="badge badge-accepted">Email verified</span> : user.is_email_verified === false && <Link to="/verify-email" className="badge badge-revision_requested">Email not verified — verify now</Link>}
+            {" "}· User ID <strong>#{user.id}</strong> · Member since {formatDate(user.created_at, false)}</p>
         </div>
       </header>
       <form onSubmit={save} className="stack">

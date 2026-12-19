@@ -6,6 +6,7 @@ import { EDITOR_INVITATIONS_CHANGED } from "../pages/EditorInvitations";
 import { ROLE_LABELS } from "./ui";
 import Icon, { Wave } from "./icons";
 import { NotificationBell } from "./notifications";
+import { VerifyEmailBanner } from "../pages/AccountPages";
 
 export function initials(name = "") {
   const clean = name.replace(/^(Dr\.|Prof\.)\s*/i, "").trim();
@@ -94,6 +95,7 @@ export default function Layout({ children }) {
           <NavItem to="/dashboard" icon="home">Dashboard</NavItem>
           <NavItem to="/manuscripts" icon="file" end>My Submissions</NavItem>
           <NavItem to="/journals" icon="layers">Journals</NavItem>
+          <NavItem to="/articles" icon="book">Published articles</NavItem>
           <NavItem to="/reviews" icon="users" tag={pending > 0 ? pending : null}>Reviews</NavItem>
 
           {editorJournals.length > 0 && (
@@ -175,6 +177,7 @@ export default function Layout({ children }) {
           </div>
         </header>
         <main className="content">
+          <VerifyEmailBanner />
           {children ?? <Outlet />}
         </main>
       </div>

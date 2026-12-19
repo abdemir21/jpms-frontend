@@ -37,7 +37,11 @@ export function AuthProvider({ children }) {
   const [reviewerJournalIds, setReviewerJournalIds] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  // Revokes the refresh token on the server (POST /auth/logout), best-effort: the local
+  // session is cleared at once even if the backend cannot be reached.
   const logout = useCallback(() => {
+    const refresh = tokenStore.refresh;
+    if (refresh) authApi.logout(refresh).catch(() => {});
     tokenStore.clear();
     setUser(null);
     setJournalRoles({});

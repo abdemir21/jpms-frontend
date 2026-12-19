@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
-import { ErrorAlert } from "../components/ui";
+import { ErrorAlert, SuccessAlert } from "../components/ui";
 import Icon from "../components/icons";
 
 const DEMO_ACCOUNTS = [
@@ -62,7 +62,6 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [remember, setRemember] = useState(true);
-  const [forgot, setForgot] = useState(false);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
 
@@ -88,6 +87,7 @@ export default function Login() {
         <h2>Login to Your Account</h2>
         <p className="muted">Access the journal publishing system</p>
       </div>
+      <SuccessAlert message={location.state?.message} />
       <ErrorAlert error={error} />
       <form onSubmit={submit} className="stack">
         <IconInput icon="mail" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" autoComplete="email" aria-label="Email" />
@@ -110,13 +110,10 @@ export default function Login() {
           <label className="checkbox">
             <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Remember me
           </label>
-          <button type="button" className="link-btn" onClick={() => setForgot((f) => !f)}>
+          <Link to="/forgot-password" className="link-btn">
             Forgot password?
-          </button>
+          </Link>
         </div>
-        {forgot && (
-          <div className="alert alert-info small">Password reset is not available online yet. Please contact your journal administrator.</div>
-        )}
         <button className="btn btn-primary btn-block btn-lg" disabled={busy}>
           {busy ? "Logging in…" : "Login"}
         </button>
