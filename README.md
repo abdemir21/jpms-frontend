@@ -86,15 +86,23 @@ GitHub Actions (`.github/workflows/ci.yml`) runs `npm ci`, `npm test` and `npm r
 | URL | Page |
 | --- | --- |
 | `/` | Public home page (shown first to everyone) |
-| `/login`, `/register` | Sign in and create an account |
+| `/login`, `/register` | Sign in and create an account (live password checklist: 8+ characters, upper and lower case, a number, not a common password) |
+| `/forgot-password`, `/reset-password` | Ask for a reset code by email, then choose a new password with it (in the demo the email is in Admin → Email Log) |
+| `/verify-email` | Enter the email verification code; a banner with "Send a new code" is shown until the email is verified |
+| `/articles`, `/articles/:id` | Open-access reader (no login): search published articles; article page with authors and ORCID, DOI, HTML full text, PDF, BibTeX / RIS / CSL-JSON export, views and downloads |
+| `/journals/:id/archive`, `/journals/:id/issues/:issueId` | Journal archive (volumes and published issues) and an issue's table of contents |
 | `/dashboard` | Role-aware dashboard: the author view, or the editor view for editors and admins |
 | `/journals`, `/journals/:id` | Journal directory and journal pages (public, no login needed) |
 | `/notifications` | All notifications, with an unread filter and "mark all as read" |
 | `/manuscripts/new` | New submission: PDF first (title, abstract and keywords are filled in from it), PDF preview, "Recommend journal" with a similarity percentage |
-| `/manuscripts/:id` | Manuscript page (PDF preview and download in Files); editors also get the **Plagiarism**, **Technical check** and (Chief Editor) **Editor invitations** tabs |
+| `/manuscripts/:id` | Manuscript page (PDF preview and download in Files); editors also get the **Plagiarism**, **Technical check**, **References** and (Chief Editor) **Editor invitations** tabs; production and publishing actions; APC card; co-authors get a read-only view |
 | `/editor-invitations` | Handling Editor: invitations to handle new submissions (preview, accept, decline); badge in the sidebar |
 | `/editorial/:id` | Editorial queue with the **Workflow delays** panel (Chief Editor: "Run sweep now") |
 | `/journal-admin/:id` | Chief Editor: workflow policy with automation options and invitation deadlines, editorial team (add members by searching users), email templates |
+| `/journal-admin/:id/issues` | Volumes & issues: Chief Editor creates and edits volumes and issues and publishes an issue; Handling Editors can view them |
+| `/journal-admin/:id/analytics` | Chief Editor: submissions by status, acceptance and rejection rates, time to decision and publication, most read articles |
+| `/journal-admin/:id/reviewers` | Chief and Handling Editors: reviewer statistics (load, quota, completion rate, response and review times) |
+| `/journal-admin/:id/apc` | Chief Editor (APC journals): invoices with pay, waive, refund and receipt |
 | `/admin/journals` | System Admin: all journals with an Active / Inactive filter; deactivate or reactivate |
 | `/admin/email-logs` | System Admin: log of every notification email |
 | `/admin/users` | System Admin: activate or deactivate accounts; edit availability and workload quotas |
@@ -162,3 +170,18 @@ actions are hidden (System Admins excepted). The backend enforces the same rule.
 | Availability, quotas, ORCID | `PATCH /users/me`, `PATCH /admin/users/{id}`, `GET /orcid/{orcid}` | Profile, admin user directory |
 | Names instead of IDs | `assigned_editor_name`, `changed_by_name`, `unassigned_only=true`, `manuscript_status` on review invitations | Queue, Details, History, review invitations |
 
+
+## Sprint 4/5 backend features used by the frontend
+
+| Feature | Endpoints | Where |
+| --- | --- | --- |
+| Production and publication | `POST/PATCH /manuscripts/{id}/production`, `POST /manuscripts/{id}/publish`, `POST /manuscripts/{id}/versions` (final PDF) | Manuscript page: "Start production" (accepted), "Issue & pages", "Upload final PDF", "Publish" (issue required; the DOI is shown afterwards). When the APC is unpaid, a Chief Editor can publish with an override reason |
+| Volumes and issues | `GET/POST/PATCH /journals/{id}/volumes`, `.../volumes/{vid}/issues`, `PATCH /journals/{id}/issues/{iid}` | Volumes & issues page; issue picker in the production dialogs |
+| Open-access reader | `GET /public/articles`, `/public/articles/{id}`, `/html`, `/pdf`, `/citation?format=`, `/public/journals/{slug}/volumes`, `/issues/{iid}` | `/articles`, article page, journal archive and issue pages; latest articles on the journal page |
+| Analytics and reviewer statistics | `GET /journals/{id}/analytics`, `GET /journals/{id}/reviewer-stats`, `GET /users/me/reviewer-stats` | Analytics and Reviewer statistics pages; "My reviewer statistics" on the Reviews page |
+| APC invoices | `GET/POST /manuscripts/{id}/apc-invoice`, `GET /journals/{id}/apc-invoices`, `POST /apc-invoices/{id}/pay`, `/waiver-request`, `/waive`, `/refund`, `GET /apc-invoices/{id}/receipt` | APC card on the manuscript page (author pays or asks for a waiver; Chief Editor issues, waives, refunds) and the APC invoices page |
+| Reference validation | `POST /manuscripts/{id}/versions/{v}/reference-checks`, `GET /manuscripts/{id}/reference-checks` | References tab: unmatched citations, uncited references, style problems, DOI checks |
+| Research-integrity advisories | `severity` on technical check rules (`methodology_and_reproducibility`, `statistical_sanity`, `text_integrity_anomalies`, `prior_rejected_resubmission`) | Technical check tab: advisory rules shown with ⚠ / ℹ (never as failed); a warning with a link when the PDF matches a rejected manuscript |
+| Co-authored manuscripts | `GET /manuscripts/me` | My Submissions lists co-authored manuscripts with a "Co-author" tag; the manuscript page is read-only for them |
+| Account security | `POST /auth/logout`, `/auth/password-reset/request`, `/auth/password-reset/confirm`, `/auth/email-verification/confirm`, `/auth/email-verification/resend` | Logout revokes the refresh token on the server; forgot/reset password and email verification pages |
+| Rate limiting and new error codes | `429 rate_limit_exceeded` (`details.retry_after_seconds`), `token_revoked`, `apc_payment_required`, `issue_required_for_publication`, reset/verification token errors | Shown as plain sentences, with "Please wait N seconds" for 429 |
