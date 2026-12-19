@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { apcApi, authApi, manuscriptsApi, publicApi, referenceChecksApi, volumesApi } from "../api/endpoints";
 import { passwordRules, isStrongPassword } from "../auth/passwordPolicy";
-import { ErrorAlert } from "../components/ui";
+import { DoiDisplay, ErrorAlert } from "../components/ui";
 import TechnicalChecksPanel from "../components/TechnicalChecksPanel";
 import ReferenceChecksPanel from "../components/ReferenceChecksPanel";
 import ManuscriptActions from "../components/ManuscriptActions";
@@ -218,5 +218,17 @@ describe("forgot / reset password", () => {
     fireEvent.click(submit);
     expect(await screen.findByText("Login page")).toBeInTheDocument();
     expect(authApi.confirmPasswordReset).toHaveBeenCalledWith("abc123", "NewJournal2026");
+  });
+});
+
+describe("DOI display ([FE] 49)", () => {
+  it("shows 'DOI pending' before publication and a doi.org link after", () => {
+    const { rerender } = render(<DoiDisplay doi={null} status="production" />);
+    expect(screen.getByText("DOI pending")).toBeInTheDocument();
+    rerender(<DoiDisplay doi={null} status="under_review" />);
+    expect(screen.queryByText("DOI pending")).not.toBeInTheDocument();
+    rerender(<DoiDisplay doi="10.9999/jcs.2026.5" status="published" />);
+    expect(screen.getByRole("link", { name: "https://doi.org/10.9999/jcs.2026.5" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy" })).toBeInTheDocument();
   });
 });

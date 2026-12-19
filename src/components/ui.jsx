@@ -103,6 +103,29 @@ export function useAsync(fn, deps = []) {
 
 /* ---------- components ---------- */
 
+/** [FE] 49: DOI as a doi.org link with a copy button; "DOI pending" until the article is published. */
+export function DoiDisplay({ doi, status, compact = false }) {
+  const [copied, setCopied] = useState(false);
+  if (!doi) {
+    if (!["accepted", "production"].includes(status)) return null;
+    return <span className="pill pill-muted small" title="The DOI is assigned when the article is published">DOI pending</span>;
+  }
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(`https://doi.org/${doi}`);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+  return (
+    <span className="row wrap doi">
+      <a href={`https://doi.org/${doi}`} target="_blank" rel="noreferrer">{compact ? `doi:${doi}` : `https://doi.org/${doi}`}</a>
+      {!compact && <button type="button" className="btn btn-small btn-ghost" onClick={copy}>{copied ? "Copied ✓" : "Copy"}</button>}
+    </span>
+  );
+}
+
 export function StatusBadge({ status }) {
   return <span className={`badge badge-${status}`}>{humanize(status)}</span>;
 }

@@ -13,6 +13,7 @@ import { isManuscriptAuthor } from "../components/coi";
 import {
   ANONYMITY_LABELS,
   Card,
+  DoiDisplay,
   Empty,
   ErrorAlert,
   Loading,
@@ -261,7 +262,7 @@ export default function ManuscriptDetail() {
               {m.issue_id && (<><dt>Issue</dt><dd>#{m.issue_id}{(viewer.isChief || viewer.isEditor) && <> · <Link to={`/journal-admin/${m.journal_id}/issues`}>Volumes & issues</Link></>}</dd></>)}
               {m.page_range && (<><dt>Pages</dt><dd>{m.page_range}</dd></>)}
               {m.published_at && (<><dt>Published</dt><dd>{formatDate(m.published_at)}</dd></>)}
-              {m.doi && (<><dt>DOI</dt><dd><a href={`https://doi.org/${m.doi}`} target="_blank" rel="noreferrer">{m.doi}</a></dd></>)}
+              {(m.doi || ["accepted", "production"].includes(m.status)) && (<><dt>DOI</dt><dd><DoiDisplay doi={m.doi} status={m.status} /></dd></>)}
             </dl>
           </Card>
           {(viewer.isOwner || viewer.isChief) && (

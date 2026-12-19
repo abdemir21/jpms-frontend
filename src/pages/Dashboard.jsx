@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { journalsApi, manuscriptsApi, notificationsApi, reviewsApi } from "../api/endpoints";
-import { Empty, ErrorAlert, Loading, StatusBadge, formatDate, humanize, parseDate, useAsync } from "../components/ui";
+import { DoiDisplay, Empty, ErrorAlert, Loading, StatusBadge, formatDate, humanize, parseDate, useAsync } from "../components/ui";
 import Icon, { BookIllustration } from "../components/icons";
 import { useRoleLabel } from "../components/Layout";
 
@@ -140,7 +140,10 @@ function AuthorDashboard() {
               <tbody>
                 {recent.map((m) => (
                   <tr key={m.id}>
-                    <td><Link to={`/manuscripts/${m.id}`} className="row-link">{m.title}</Link></td>
+                    <td>
+                      <Link to={`/manuscripts/${m.id}`} className="row-link">{m.title}</Link>
+                      {(m.doi || ["accepted", "production"].includes(m.status)) && <div className="small"><DoiDisplay doi={m.doi} status={m.status} compact /></div>}
+                    </td>
                     <td className="nowrap">{m.submitted_at ? formatDate(m.submitted_at, false) : "Not submitted"}</td>
                     <td><StatusBadge status={m.status} /></td>
                   </tr>

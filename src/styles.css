@@ -555,3 +555,5 @@ textarea { resize: vertical; }
 .pw-rules li.bad { color: var(--danger); }
 @media (max-width: 900px) { .article-layout { grid-template-columns: 1fr; } }
 .error-text { color: var(--danger); }
+.pill-muted { background: var(--surface-2); color: var(--muted); border: 1px dashed var(--border); }
+.doi { gap: 6px; }
