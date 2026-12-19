@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { decisionsApi, editorInvitationsApi, fetchAll, journalsApi, manuscriptsApi, plagiarismApi, reviewsApi } from "../api/endpoints";
+import { decisionsApi, editorInvitationsApi, fetchAll, journalsApi, manuscriptsApi, plagiarismApi, publicApi, reviewsApi, volumesApi } from "../api/endpoints";
 import { useAuth } from "../auth/AuthContext";
 import { ErrorAlert, Field, Modal, RECOMMENDATION_LABELS, ROLE_LABELS } from "./ui";
 import { isManuscriptAuthor, reviewerConflict } from "./coi";
@@ -445,7 +445,7 @@ function IssueSelect({ journalId, value, onChange, required }) {
         {(volumes || []).filter((v) => v.issues.length).map((v) => (
           <optgroup key={v.id} label={`Volume ${v.number} (${v.year})${v.title ? ` — ${v.title}` : ""}`}>
             {v.issues.map((i) => (
-              <option key={i.id} value={i.id}>{issueLabel(v, i)}{i.status === "draft" ? " (draft issue)" : ""}</option>
+              <option key={i.id} value={i.id}>{issueLabel(v, i)}{i.status === "draft" ? " (draft issue: public after the issue is published)" : ""}</option>
             ))}
           </optgroup>
         ))}
@@ -523,7 +523,9 @@ function PublishModal({ manuscript: m, journal, isChief, onDone, onClose }) {
         note: note.trim() || null,
         override_reason: needsOverride && override.trim() ? override.trim() : null,
       });
-      setPublished(res);
+      // An article in a draft issue is only public once the issue is published (backend rule).
+      const visible = await publicApi.article(m.id).then(() => true, () => false);
+      setPublished({ ...res, visible });
     } catch (err) {
       if (err.code === "apc_payment_required" && isChief) setNeedsOverride(true);
       setError(err);
@@ -535,17 +537,41 @@ function PublishModal({ manuscript: m, journal, isChief, onDone, onClose }) {
     onDone();
     onClose();
   };
+  const publishIssue = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await volumesApi.updateIssue(m.journal_id, published.issue_id, { status: "published" });
+      setPublished({ ...published, visible: true });
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
   if (published) {
     return (
       <Modal title="Article published" onClose={finish}>
         <div className="stack">
-          <div className="alert alert-success">The article is now open access. The author has been notified.</div>
+          {published.visible ? (
+            <div className="alert alert-success">The article is now open access. The author has been notified.</div>
+          ) : (
+            <div className="alert alert-warn">
+              The article is published, but its issue is still a <strong>draft</strong>, so readers cannot see it yet. It becomes public when the issue is published.
+              {isChief && (
+                <div className="row" style={{ marginTop: 8 }}>
+                  <button type="button" className="btn btn-small btn-primary" disabled={busy} onClick={publishIssue}>{busy ? "Publishing issue…" : "Publish the issue now"}</button>
+                </div>
+              )}
+            </div>
+          )}
+          <ErrorAlert error={error} />
           <dl className="dl">
             <dt>DOI</dt><dd>{published.doi ? <a href={`https://doi.org/${published.doi}`} target="_blank" rel="noreferrer">{published.doi}</a> : "—"}</dd>
             {published.page_range && (<><dt>Pages</dt><dd>{published.page_range}</dd></>)}
           </dl>
           <div className="row end">
-            <Link className="btn" to={`/articles/${m.id}`}>View public article</Link>
+            {published.visible && <Link className="btn" to={`/articles/${m.id}`}>View public article</Link>}
             <button type="button" className="btn btn-primary" onClick={finish}>Done</button>
           </div>
         </div>

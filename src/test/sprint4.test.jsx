@@ -20,7 +20,7 @@ vi.mock("../api/endpoints", async (importOriginal) => {
     ...real,
     authApi: { ...real.authApi, requestPasswordReset: vi.fn(), confirmPasswordReset: vi.fn() },
     manuscriptsApi: { ...real.manuscriptsApi, technicalChecks: vi.fn(), publish: vi.fn(), startProduction: vi.fn() },
-    volumesApi: { ...real.volumesApi, list: vi.fn(), issues: vi.fn() },
+    volumesApi: { ...real.volumesApi, list: vi.fn(), issues: vi.fn(), updateIssue: vi.fn() },
     publicApi: { ...real.publicApi, article: vi.fn(), citation: vi.fn() },
     referenceChecksApi: { ...real.referenceChecksApi, list: vi.fn(), run: vi.fn() },
     apcApi: { ...real.apcApi, forManuscript: vi.fn(), pay: vi.fn() },
@@ -32,6 +32,7 @@ vi.mock("../auth/AuthContext", () => ({ useAuth: () => ({ user: null }) }));
 const err = (status, code, details = null) => Object.assign(new Error(code), { status, code, details });
 
 beforeEach(() => {
+  publicApi.article.mockResolvedValue({ id: 5 });
   volumesApi.list.mockResolvedValue([{ id: 1, journal_id: 1, number: 1, year: 2026, title: null }]);
   volumesApi.issues.mockResolvedValue([{ id: 7, volume_id: 1, number: 2, title: "Autumn", status: "draft" }]);
 });
@@ -124,6 +125,33 @@ describe("production and publication ([FE] 46)", () => {
     expect(await screen.findByText("Article published")).toBeInTheDocument();
     expect(manuscriptsApi.publish).toHaveBeenLastCalledWith(5, { issue_id: 7, page_range: null, note: null, override_reason: "Waiver agreed by email" });
     expect(screen.getByRole("link", { name: "10.9999/jcs.2026.5" })).toHaveAttribute("href", "https://doi.org/10.9999/jcs.2026.5");
+  });
+});
+
+describe("publishing into a draft issue", () => {
+  it("explains the article is not public yet and lets the Chief Editor publish the issue", async () => {
+    manuscriptsApi.publish.mockResolvedValueOnce({ id: 5, doi: "10.9999/jcs.2026.5", issue_id: 7 });
+    publicApi.article.mockRejectedValueOnce(err(404, "article_not_found"));
+    volumesApi.updateIssue.mockResolvedValue({});
+    render(
+      <MemoryRouter>
+        <ManuscriptActions
+          manuscript={{ id: 5, journal_id: 1, status: "production", submitter_id: 9, co_authors: [], current_version_number: 1, current_review_round: 1, issue_id: 7 }}
+          journal={{ doi_prefix: "10.9999", apc_enabled: false, workflow_config: { require_desk_review: false, min_reviewers: 1 } }}
+          viewer={{ isEditor: true, isChief: true, isOwner: false }}
+          reviews={[]}
+          onChange={() => {}}
+        />
+      </MemoryRouter>
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+    await screen.findByRole("option", { name: /draft issue/ });
+    fireEvent.click(screen.getAllByRole("button", { name: "Publish" })[1]);
+    expect(await screen.findByText(/readers cannot see it yet/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "View public article" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Publish the issue now" }));
+    await waitFor(() => expect(volumesApi.updateIssue).toHaveBeenCalledWith(1, 7, { status: "published" }));
+    expect(await screen.findByRole("link", { name: "View public article" })).toBeInTheDocument();
   });
 });
 

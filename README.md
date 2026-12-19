@@ -87,7 +87,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs `npm ci`, `npm test` and `npm r
 | --- | --- |
 | `/` | Public home page (shown first to everyone) |
 | `/login`, `/register` | Sign in and create an account (live password checklist: 8+ characters, upper and lower case, a number, not a common password) |
-| `/forgot-password`, `/reset-password` | Ask for a reset code by email, then choose a new password with it (in the demo the email is in Admin → Email Log) |
+| `/forgot-password`, `/reset-password` | Ask for a reset code by email, then choose a new password with it. The code is only delivered when the backend has SMTP configured (without SMTP, the backend does not record these emails in the Email Log) |
 | `/verify-email` | Enter the email verification code; a banner with "Send a new code" is shown until the email is verified |
 | `/articles`, `/articles/:id` | Open-access reader (no login): search published articles; article page with authors and ORCID, DOI, HTML full text, PDF, BibTeX / RIS / CSL-JSON export, views and downloads |
 | `/journals/:id/archive`, `/journals/:id/issues/:issueId` | Journal archive (volumes and published issues) and an issue's table of contents |

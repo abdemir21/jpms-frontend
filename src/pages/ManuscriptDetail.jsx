@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
-import { decisionsApi, editorInvitationsApi, journalsApi, manuscriptsApi, reviewsApi } from "../api/endpoints";
+import { decisionsApi, editorInvitationsApi, journalsApi, manuscriptsApi, publicApi, reviewsApi } from "../api/endpoints";
 import ManuscriptActions from "../components/ManuscriptActions";
 import PdfPreview from "../components/PdfPreview";
 import PlagiarismPanel from "../components/PlagiarismPanel";
@@ -29,6 +29,27 @@ import {
 const PIPELINE = ["draft", "submitted", "desk_review", "under_review", "revision_requested", "accepted", "production", "published"];
 
 const optional = (p) => p.catch((e) => (e.status === 403 || e.status === 404 ? null : Promise.reject(e)));
+
+/** Published article: link to the public page, or a note while its issue is still a draft. */
+function PublishedBanner({ m, canManageIssues }) {
+  const [visible, setVisible] = useState(null);
+  useEffect(() => {
+    publicApi.article(m.id).then(() => setVisible(true), () => setVisible(false));
+  }, [m.id]);
+  return (
+    <div className={`alert ${visible === false ? "alert-warn" : "alert-success"}`}>
+      Published{m.published_at ? ` on ${formatDate(m.published_at, false)}` : ""}
+      {m.doi && <> with DOI <a href={`https://doi.org/${m.doi}`} target="_blank" rel="noreferrer">{m.doi}</a></>}.{" "}
+      {visible === true && <Link to={`/articles/${m.id}`}>Open the public article page</Link>}
+      {visible === false && (
+        <>
+          Readers cannot see it yet because its issue is still a draft.{" "}
+          {canManageIssues && <Link to={`/journal-admin/${m.journal_id}/issues`}>Publish the issue in Volumes & issues</Link>}
+        </>
+      )}
+    </div>
+  );
+}
 
 export default function ManuscriptDetail() {
   const { manuscriptId } = useParams();
@@ -188,13 +209,7 @@ export default function ManuscriptDetail() {
         </div>
       )}
 
-      {m.status === "published" && (
-        <div className="alert alert-success">
-          Published{m.published_at ? ` on ${formatDate(m.published_at, false)}` : ""}
-          {m.doi && <> with DOI <a href={`https://doi.org/${m.doi}`} target="_blank" rel="noreferrer">{m.doi}</a></>}.{" "}
-          <Link to={`/articles/${m.id}`}>Open the public article page</Link>
-        </div>
-      )}
+      {m.status === "published" && <PublishedBanner m={m} canManageIssues={viewer.isEditor} />}
 
       {masked && (
         <div className="alert alert-info">
