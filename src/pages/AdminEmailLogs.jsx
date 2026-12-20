@@ -27,7 +27,7 @@ export default function AdminEmailLogs() {
       <header className="page-header">
         <div>
           <h1>Email log</h1>
-          <p className="muted">Every notification email the platform produced. Without SMTP settings, emails are only logged here, not delivered.</p>
+          <p className="muted">Every email the platform produced: notifications, email verification and password reset. Without SMTP settings, emails are only logged here, not delivered.</p>
         </div>
         <form
           className="search"

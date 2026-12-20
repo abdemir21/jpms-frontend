@@ -8,8 +8,8 @@ import Icon from "../components/icons";
 import { AuthShell, IconInput } from "./Login";
 
 // Account recovery and verification (backend 14a/14c). The backend emails a one-time code
-// ("Reset Token" / "Verification Token"). It is delivered only when SMTP is configured: without SMTP
-// the backend does not record these two emails in the Email Log (reported to the backend).
+// ("Reset Token" / "Verification Token"). Without SMTP the email is not delivered, but an admin can
+// read the code in the Email Log (backend b921841 or newer).
 
 /** /forgot-password: ask for a reset code by email. */
 export function ForgotPassword() {
