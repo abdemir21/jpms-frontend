@@ -5,7 +5,7 @@
 export const API_URL = (import.meta.env.VITE_API_URL || "http://127.0.0.1:8000/api/v1").replace(/\/$/, "");
 
 const ACCESS_KEY = "jpms.access_token";
-const REFRESH_KEY = "jpms.refresh_token";
+export const REFRESH_KEY = "jpms.refresh_token";
 
 // "Remember me" keeps tokens in localStorage; otherwise sessionStorage (cleared
 // when the browser closes). Refreshes stay in whichever store was chosen.

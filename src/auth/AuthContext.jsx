@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { setAuthLostHandler, tokenStore } from "../api/client";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { REFRESH_KEY, setAuthLostHandler, tokenStore } from "../api/client";
 import { authApi, fetchAll, journalsApi, usersApi } from "../api/endpoints";
 
 const AuthContext = createContext(null);
@@ -36,6 +36,17 @@ export function AuthProvider({ children }) {
   const [journalRoles, setJournalRoles] = useState({});
   const [reviewerJournalIds, setReviewerJournalIds] = useState([]);
   const [loading, setLoading] = useState(true);
+  // Message shown when another browser tab logged out or switched the account (SCRUM-119).
+  const [sessionNotice, setSessionNotice] = useState(null);
+  const userRef = useRef(null);
+  userRef.current = user;
+
+  // Forgets the signed-in user in this tab only (the tokens are already gone or replaced).
+  const resetSession = useCallback(() => {
+    setUser(null);
+    setJournalRoles({});
+    setReviewerJournalIds([]);
+  }, []);
 
   // Revokes the refresh token on the server (POST /auth/logout), best-effort: the local
   // session is cleared at once even if the backend cannot be reached.
@@ -43,10 +54,9 @@ export function AuthProvider({ children }) {
     const refresh = tokenStore.refresh;
     if (refresh) authApi.logout(refresh).catch(() => {});
     tokenStore.clear();
-    setUser(null);
-    setJournalRoles({});
-    setReviewerJournalIds([]);
-  }, []);
+    resetSession();
+    setSessionNotice(null);
+  }, [resetSession]);
 
   const loadSession = useCallback(async () => {
     if (!tokenStore.access) {
@@ -72,7 +82,39 @@ export function AuthProvider({ children }) {
     loadSession();
   }, [loadSession, logout]);
 
+  // "Remember me" tokens live in localStorage, which all tabs share. The browser tells the other
+  // tabs when it changes: follow a logout or an account switch there at once, and say so.
+  // A token refresh for the same user changes nothing.
+  useEffect(() => {
+    const onStorage = async (e) => {
+      if (e.storageArea !== localStorage || (e.key !== null && e.key !== REFRESH_KEY)) return;
+      const before = userRef.current;
+      if (!tokenStore.access) {
+        if (before) {
+          resetSession();
+          setSessionNotice("You were logged out in another tab.");
+        }
+        return;
+      }
+      try {
+        const me = await usersApi.me();
+        if (before && me.id === before.id) return;
+        await loadSession();
+        setSessionNotice(
+          before
+            ? `The account was changed in another tab. You are now logged in as ${me.email}.`
+            : `You logged in as ${me.email} in another tab.`
+        );
+      } catch {
+        /* the next request will ask for a login again */
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [loadSession, resetSession]);
+
   const login = async (email, password, remember = true) => {
+    setSessionNotice(null);
     const tokens = await authApi.login({ email, password });
     tokenStore.set(tokens, remember);
     setLoading(true);
@@ -96,6 +138,8 @@ export function AuthProvider({ children }) {
         login,
         logout,
         refreshSession: loadSession,
+        sessionNotice,
+        dismissSessionNotice: () => setSessionNotice(null),
         journals,
         isAdmin,
         roleIn,

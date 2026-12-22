@@ -7,6 +7,7 @@ import { ROLE_LABELS } from "./ui";
 import Icon, { Wave } from "./icons";
 import { NotificationBell } from "./notifications";
 import { VerifyEmailBanner } from "../pages/AccountPages";
+import { SessionNotice } from "./SessionNotice";
 
 export function initials(name = "") {
   const clean = name.replace(/^(Dr\.|Prof\.)\s*/i, "").trim();
@@ -177,6 +178,7 @@ export default function Layout({ children }) {
           </div>
         </header>
         <main className="content">
+          <SessionNotice />
           <VerifyEmailBanner />
           {children ?? <Outlet />}
         </main>

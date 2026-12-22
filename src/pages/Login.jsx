@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { ErrorAlert, SuccessAlert } from "../components/ui";
 import Icon from "../components/icons";
+import { SessionNotice } from "../components/SessionNotice";
 
 const DEMO_ACCOUNTS = [
   ["admin@journal-platform.org", "System Admin"],
@@ -88,6 +89,7 @@ export default function Login() {
         <p className="muted">Access the journal publishing system</p>
       </div>
       <SuccessAlert message={location.state?.message} />
+      <SessionNotice />
       <ErrorAlert error={error} />
       <form onSubmit={submit} className="stack">
         <IconInput icon="mail" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" autoComplete="email" aria-label="Email" />
